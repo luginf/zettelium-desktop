@@ -44,4 +44,4 @@ Cette version n'a été essayée que sous Wine, pas sur un vrai Windows.
 
 ## Licence
 
-BSD 2 clauses, voir `LICENSE`. La reconnaissance de la syntaxe txt2tags (`Txt2TagsRegexes.kt`) est portée d'un code issu de [txt2tags](https://txt2tags.org/), distribué sous GPL 2 ou ultérieure.
+BSD 2 clauses, voir `LICENSE`.La syntaxe reconnue suit celle de [txt2tags](https://txt2tags.org/), dont certaines expressions régulières sont adaptées.
