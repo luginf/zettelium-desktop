@@ -1,0 +1,252 @@
+package com.zettelium.app.ui
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.zettelium.app.data.Note
+import com.zettelium.app.data.storage.NoteFavoritesStore
+import com.zettelium.app.i18n.tr
+
+/** Modes de recherche — voir PLAN.md Phase 4, `../zettelium-android/.../ui/SearchScreen.kt`
+ *  pour la logique de référence. */
+enum class SearchMode(val labelKey: String, val fieldLabelKey: String) {
+    NAME("search.modeName", "search.fieldName"),
+    CONTENT("search.modeContent", "search.fieldContent"),
+    TAG("search.modeTag", "search.fieldTag"),
+    /** Notes sans ID Zettelkasten ; la saisie filtre seulement sur le nom de fichier. */
+    NO_ID("search.modeNoId", "search.fieldName"),
+}
+
+/** Portée de la recherche — le dépôt courant, ou tous les dépôts enregistrés. */
+enum class SearchScope(val labelKey: String) {
+    THIS_REPOSITORY("search.scopeThis"),
+    ALL_REPOSITORIES("search.scopeAll"),
+}
+
+/**
+ * Écran de recherche à 3 modes (nom / contenu / #tag), scopée au dépôt courant par
+ * défaut avec un sélecteur pour étendre à tous les dépôts enregistrés (n'apparaît que
+ * s'il y a plus d'un dépôt ET un dépôt ambiant). [screen.repositoryId] `null` : recherche
+ * ouverte depuis la page d'accueil, portée toujours "tous les dépôts", pas de sélecteur.
+ *
+ * Contrairement à Android/web (index persistant en base/IndexedDB), la recherche par
+ * CONTENU ici scanne les fichiers à la demande (`Indexer.searchByContent`, PLAN.md Phase 4
+ * — pas de cache prématuré) : réindexe systématiquement (`ensureIndexed`, incrémental par
+ * mtime) avant de lancer une recherche, pour ne jamais chercher dans un index périmé.
+ */
+@Composable
+fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
+    var mode by remember { mutableStateOf(screen.initialMode ?: SearchMode.NAME) }
+    var scope by remember {
+        mutableStateOf(if (screen.repositoryId == null) SearchScope.ALL_REPOSITORIES else SearchScope.THIS_REPOSITORY)
+    }
+    var query by remember { mutableStateOf(screen.initialQuery.orEmpty()) }
+    var results by remember { mutableStateOf(emptyList<Note>()) }
+    // Extrait de contenu par note (clé "repositoryId/path"), calculé UNIQUEMENT en mode
+    // CONTENU — voir `Indexer.contentExcerpt`. Vide dans les autres modes.
+    var contentExcerpts by remember { mutableStateOf(emptyMap<String, String>()) }
+    var showTagBrowser by remember { mutableStateOf(false) }
+    // Étoile : favoris seulement (requête vide = tous les favoris de la portée), comme Android.
+    var sortFavoritesFirst by remember { mutableStateOf(false) }
+
+    val repositories = state.config.repositories
+    val scopedRepositories = if (scope == SearchScope.ALL_REPOSITORIES || screen.repositoryId == null) {
+        repositories
+    } else {
+        listOfNotNull(state.repositoryById(screen.repositoryId))
+    }
+
+    var indexReady by remember { mutableStateOf(0) }
+    LaunchedEffect(screen.repositoryId, scope) {
+        state.ensureIndexedAsync(*scopedRepositories.toTypedArray())
+        indexReady++
+    }
+
+    fun runSearch() {
+        val sensitive = state.config.searchAccentSensitive
+        var excerpts = emptyMap<String, String>()
+        val favorites = state.config.favorites
+        val found = if (sortFavoritesFirst && query.isBlank()) {
+            scopedRepositories.flatMap { repo -> state.indexer.searchByName(repo.id, "", sensitive) }
+        } else when (mode) {
+            SearchMode.NAME -> scopedRepositories.flatMap { state.indexer.searchByName(it.id, query, sensitive) }
+            SearchMode.TAG -> scopedRepositories.flatMap { state.indexer.searchByTag(it.id, query, sensitive) }
+            SearchMode.NO_ID -> scopedRepositories.flatMap { state.indexer.searchWithoutId(it.id, query, sensitive) }
+            SearchMode.CONTENT -> {
+                val matches = state.indexer.searchByContent(scopedRepositories, query, sensitive)
+                excerpts = matches.mapNotNull { (note, excerpt) -> excerpt?.let { "${note.repositoryId}/${note.path}" to it } }.toMap()
+                matches.map { it.first }
+            }
+        }.let { if (query.isBlank() && !sortFavoritesFirst && mode != SearchMode.CONTENT && mode != SearchMode.NO_ID) emptyList() else it }
+        contentExcerpts = excerpts
+        results = if (sortFavoritesFirst) {
+            found.filter { NoteFavoritesStore.isFavorite(favorites, it.repositoryId, it.path) }
+        } else {
+            found
+        }
+    }
+
+    LaunchedEffect(mode, scope, query, screen.repositoryId, sortFavoritesFirst, indexReady) { runSearch() }
+
+    // Champ de recherche actif à l'ouverture et après un changement de mode ou de portée.
+    val queryFocus = remember { FocusRequester() }
+    LaunchedEffect(mode, scope, sortFavoritesFirst) { queryFocus.requestFocus() }
+    DisposableEffect(Unit) {
+        state.focusSearchField = { queryFocus.requestFocus() }
+        onDispose { state.focusSearchField = null }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                state.screen = if (screen.repositoryId != null) Screen.Browser(screen.repositoryId) else Screen.RepositoryList
+            }) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = tr("search.back"))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(tr("search.title"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            IconButton(onClick = { sortFavoritesFirst = !sortFavoritesFirst }) {
+                Icon(
+                    if (sortFavoritesFirst) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    contentDescription = tr("search.sortFavoritesFirst"),
+                )
+            }
+            if (mode == SearchMode.TAG) {
+                IconButton(onClick = { showTagBrowser = true }) {
+                    Icon(Icons.Filled.Label, contentDescription = tr("search.browseTags"))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (state.indexingCount > 0) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SearchMode.entries.forEachIndexed { index, m ->
+                SegmentedButton(
+                    selected = mode == m,
+                    onClick = { mode = m },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = SearchMode.entries.size),
+                ) { Text(tr(m.labelKey)) }
+            }
+        }
+
+        if (screen.repositoryId != null && repositories.size > 1) {
+            Spacer(Modifier.height(8.dp))
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SearchScope.entries.forEachIndexed { index, s ->
+                    SegmentedButton(
+                        selected = scope == s,
+                        onClick = { scope = s },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = SearchScope.entries.size),
+                    ) { Text(tr(s.labelKey)) }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(tr(mode.fieldLabelKey)) },
+            singleLine = true,
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Clear, contentDescription = tr("search.clear"))
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(queryFocus),
+        )
+
+        if (query.isNotBlank() && results.isEmpty() && state.indexingCount == 0) {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                Text(tr("search.noResults"))
+            }
+        } else {
+            val listState = rememberLazyListState()
+Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
+LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
+                items(results, key = { it.repositoryId + "/" + it.path }) { note ->
+                    val repoName = if (scope == SearchScope.ALL_REPOSITORIES || screen.repositoryId == null) {
+                        state.repositoryById(note.repositoryId)?.displayName
+                    } else null
+                    ListItem(
+                        headlineContent = { Text(note.fileName) },
+                        supportingContent = {
+                            // Extrait de contenu autour de la correspondance en mode Contenu
+                            // (jamais le titre, sans rapport avec l'endroit trouvé) ; titre si
+                            // distinct du nom de fichier dans les autres modes.
+                            val parts = buildList {
+                                repoName?.let { add(it) }
+                                if (note.folderPath.isNotEmpty()) add(note.folderPath)
+                                if (mode == SearchMode.CONTENT) {
+                                    contentExcerpts["${note.repositoryId}/${note.path}"]?.let { add(it) }
+                                } else if (note.title != note.fileName) {
+                                    add(note.title)
+                                }
+                            }
+                            if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+                        },
+                        modifier = Modifier.clickable {
+                            val jumpQuery = if (mode == SearchMode.CONTENT) query else null
+                            state.openNoteInTab(note.repositoryId, note.path, jumpQuery)
+                        },
+                    )
+                }
+            }
+ListScrollbar(listState)
+}
+        }
+    }
+
+    if (showTagBrowser) {
+        val tagCounts = remember(scopedRepositories, indexReady) { state.indexer.tagCounts(scopedRepositories) }
+        TagBrowserPanel(
+            tagCounts = tagCounts,
+            onSelect = { tag ->
+                showTagBrowser = false
+                query = tag
+            },
+            onDismiss = { showTagBrowser = false },
+        )
+    }
+}

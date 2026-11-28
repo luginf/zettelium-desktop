@@ -1,0 +1,377 @@
+package com.zettelium.app.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.zettelium.app.data.Repository
+import com.zettelium.app.data.storage.AppConfig
+import com.zettelium.app.data.storage.AppConfigState
+import com.zettelium.app.data.storage.DurableConfigStore
+import com.zettelium.app.data.storage.FileRepositoryAccess
+import com.zettelium.app.data.storage.Indexer
+import com.zettelium.app.data.storage.NoteFavoritesStore
+import com.zettelium.app.i18n.Strings
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Écran courant — équivalent minimal d'une navigation à pile, pas de librairie de navigation. */
+sealed class Screen {
+    data object RepositoryList : Screen()
+    data class Browser(val repositoryId: String, val relativeDir: String = "") : Screen()
+    data class Editor(val repositoryId: String, val relativePath: String, val initialSearchQuery: String? = null, val initialLine: Int = 0) : Screen()
+    /** [repositoryId] `null` : recherche ouverte depuis la page d'accueil (pas de dépôt
+     *  ambiant) — la portée est alors toujours "tous les dépôts" (Phase 4). [initialMode]/
+     *  [initialQuery] : pré-remplissage venu d'un `#tag` cliqué en aperçu (gap Android round
+     *  45 comblé, voir `EditorScreen.onOpenTag`) — `null` pour une recherche ouverte "à vide"
+     *  (bouton loupe de la page d'accueil/du navigateur). */
+    data class Search(val repositoryId: String?, val initialMode: SearchMode? = null, val initialQuery: String? = null) : Screen()
+    data object Settings : Screen()
+    /** Gestion des thèmes de couleurs de l'éditeur (liste + éditeur) — round "inventaire
+     *  d'UI comparable", demande explicite de l'utilisateur : port d'`EditorThemesScreen.kt`
+     *  Android. */
+    data object EditorThemes : Screen()
+}
+
+/** Onglet de note ouvert (clé = dépôt + chemin relatif). */
+data class EditorTab(val repositoryId: String, val path: String) {
+    fun encode() = "$repositoryId\t$path"
+    companion object {
+        fun decode(s: String): EditorTab? = s.split("\t", limit = 2).takeIf { it.size == 2 }?.let { EditorTab(it[0], it[1]) }
+        const val MAX = 10
+    }
+}
+
+/**
+ * État applicatif global — PAS de ViewModel/architecture Compose avancée (PLAN.md : "le
+ * strict minimum d'UI Compose Desktop pour que ça COMPILE"). Une seule instance créée dans
+ * `ZetteliumApp` via `remember`, tenant l'index en mémoire (jamais persisté), le registre de
+ * dépôts (persisté via [AppConfig]) et l'écran courant.
+ *
+ * [configDir] injectable (défaut : le vrai `~/.config/zettelium`, comportement de production
+ * inchangé) — un test de sémantique/UI (dump `SemanticsNode` d'un écran réel, voir
+ * `EditorScreenSemanticsTest`) a besoin d'une instance RÉELLE pour un rendu fidèle, mais ne
+ * doit jamais lire ni écraser la config d'un utilisateur réel : lui passer un dossier
+ * temporaire isolé suffit, aucune autre modification n'était nécessaire.
+ */
+class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
+    val indexer = Indexer()
+
+    var config: AppConfigState by mutableStateOf(AppConfig.load(configDir))
+        private set
+
+    var screen: Screen by mutableStateOf(Screen.RepositoryList)
+
+    /** Écran réaffiché par "retour" dans les Réglages (l'éditeur quand ils sont ouverts depuis
+     *  son menu "⋮", sinon la liste des dépôts). */
+    var settingsReturn: Screen = Screen.RepositoryList
+
+    /**
+     * Reflète `dirty` de l'éditeur actuellement monté (`null`/`false` sinon) — permet à
+     * `Main.kt` de garder un garde-fou "enregistrer avant de quitter" au niveau de la
+     * FENÊTRE (fermeture via le système d'exploitation), pas seulement le bouton retour
+     * interne à l'appli (déjà géré localement dans `EditorScreen`). [saveCurrentEditor]
+     * est enregistré/désenregistré par `EditorScreen` (`DisposableEffect`) tant qu'il est
+     * monté — `null` si aucun éditeur n'est affiché ou s'il n'y a rien à enregistrer.
+     */
+    var hasUnsavedChanges: Boolean by mutableStateOf(false)
+    var saveCurrentEditor: (() -> Unit)? = null
+
+    /** Enregistré par l'éditeur monté : exécute l'action après le garde-fou "modifications non enregistrées". */
+    var requestLeaveHook: ((() -> Unit) -> Unit)? = null
+
+    /** Actions clavier de l'éditeur monté ; `false` si l'action n'est pas disponible. */
+    var editorShortcuts: ((ShortcutAction) -> Boolean)? = null
+
+    /** Écran Recherche monté : redonne le focus à son champ. */
+    var focusSearchField: (() -> Unit)? = null
+
+    /** Non nul pendant la saisie d'un raccourci dans les réglages (`null` reçu = annulation). */
+    var shortcutCapture: ((KeyChord?) -> Unit)? by mutableStateOf(null)
+
+    fun runShortcut(chord: KeyChord): Boolean {
+        val action = Shortcuts.actionFor(config.shortcuts, chord) ?: return false
+        val leave = requestLeaveHook
+        when (action) {
+            ShortcutAction.SAVE -> saveCurrentEditor?.invoke()
+            ShortcutAction.CLOSE_TAB -> {
+                val s = screen as? Screen.Editor ?: return false
+                leave?.invoke { closeTab(EditorTab(s.repositoryId, s.relativePath)) } ?: return false
+            }
+            ShortcutAction.NEXT_TAB -> leave?.invoke { cycleTab(1) } ?: return false
+            ShortcutAction.PREVIOUS_TAB -> leave?.invoke { cycleTab(-1) } ?: return false
+            // Dans une note : recherche dans la note ; ailleurs : recherche de fichiers.
+            ShortcutAction.SEARCH -> when (val s = screen) {
+                is Screen.Editor -> return editorShortcuts?.invoke(action) ?: false
+                is Screen.Browser -> screen = Screen.Search(s.repositoryId)
+                is Screen.RepositoryList -> screen = Screen.Search(null)
+                is Screen.Search -> focusSearchField?.invoke()
+                else -> return false
+            }
+            else -> return editorShortcuts?.invoke(action) ?: false
+        }
+        return true
+    }
+
+    fun moveTab(tab: EditorTab, toIndex: Int) {
+        val tabs = openTabs.toMutableList()
+        if (!tabs.remove(tab)) return
+        tabs.add(toIndex.coerceIn(0, tabs.size), tab)
+        if (tabs != openTabs) saveTabs(tabs)
+    }
+
+    fun closeOtherTabs(keep: EditorTab) {
+        if (keep !in openTabs) return
+        saveTabs(listOf(keep))
+        val active = (screen as? Screen.Editor)?.let { EditorTab(it.repositoryId, it.relativePath) }
+        if (active != null && active != keep) screen = editorScreenFor(keep.repositoryId, keep.path)
+    }
+
+    init {
+        Strings.setLanguage(config.appLanguage)
+        pruneTabs()
+        reopenLastNote()
+    }
+
+    val openTabs: List<EditorTab> get() = config.openTabs.mapNotNull { EditorTab.decode(it) }
+
+    private fun saveTabs(tabs: List<EditorTab>) {
+        config = config.copy(openTabs = tabs.map { it.encode() })
+        AppConfig.save(config, configDir)
+    }
+
+    private fun pruneTabs() {
+        val alive = openTabs.filter { t -> repositoryById(t.repositoryId)?.let { File(File(it.rootPath), t.path).isFile } == true }
+        if (alive.size != config.openTabs.size) saveTabs(alive)
+    }
+
+    /** Ajoute [tab] aux onglets s'il n'y est pas (évince le plus ancien autre onglet au-delà de [EditorTab.MAX]). */
+    fun ensureTab(repositoryId: String, path: String) {
+        val tab = EditorTab(repositoryId, path)
+        val tabs = openTabs
+        if (tab in tabs) return
+        val next = (tabs + tab).toMutableList()
+        while (next.size > EditorTab.MAX) next.remove(next.first { it != tab })
+        saveTabs(next)
+    }
+
+    /** Ouvre (ou active) une note dans son propre onglet. */
+    fun openNoteInTab(repositoryId: String, path: String, initialSearchQuery: String? = null) {
+        ensureTab(repositoryId, path)
+        screen = editorScreenFor(repositoryId, path, initialSearchQuery)
+    }
+
+    /** Suivi de lien/backlink/renommage : l'onglet courant est remplacé par la note cible. */
+    fun replaceCurrentTab(repositoryId: String, path: String) {
+        val current = (screen as? Screen.Editor)?.let { EditorTab(it.repositoryId, it.relativePath) }
+        val target = EditorTab(repositoryId, path)
+        val tabs = openTabs.toMutableList()
+        val index = tabs.indexOf(current)
+        if (index >= 0) {
+            if (target in tabs && target != current) tabs.removeAt(index) else tabs[index] = target
+            saveTabs(tabs)
+        } else ensureTab(repositoryId, path)
+        screen = editorScreenFor(repositoryId, path)
+    }
+
+    fun closeTab(tab: EditorTab) {
+        val tabs = openTabs
+        val index = tabs.indexOf(tab)
+        if (index < 0) return
+        val rest = tabs - tab
+        saveTabs(rest)
+        val active = (screen as? Screen.Editor)?.let { EditorTab(it.repositoryId, it.relativePath) }
+        if (active != tab) return
+        val next = rest.getOrNull(index.coerceAtMost(rest.lastIndex))
+        screen = if (next != null) editorScreenFor(next.repositoryId, next.path) else Screen.Browser(tab.repositoryId)
+    }
+
+    /** Onglet voisin de l'actif (Ctrl+Tab = +1, Ctrl+Maj+Tab = -1), circulaire. */
+    fun cycleTab(delta: Int) {
+        val tabs = openTabs
+        val active = (screen as? Screen.Editor)?.let { EditorTab(it.repositoryId, it.relativePath) }
+        val index = tabs.indexOf(active)
+        if (tabs.size < 2 || index < 0) return
+        val next = tabs[(index + delta).mod(tabs.size)]
+        screen = editorScreenFor(next.repositoryId, next.path)
+    }
+
+    // Rouvre au lancement la dernière note ouverte (et sa ligne) si elle existe encore.
+    private fun reopenLastNote() {
+        val repo = config.lastOpenedRepositoryId?.let { repositoryById(it) } ?: return
+        val path = config.lastOpenedPath ?: return
+        if (!File(File(repo.rootPath), path).isFile) return
+        screen = Screen.Editor(repo.id, path, initialLine = config.lastOpenedLine)
+    }
+
+    /** Mémorise la note ouverte et sa ligne (écriture locale seule, pas d'export durable). */
+    // Dernière ligne vue par onglet (session courante), rendue au retour sur l'onglet.
+    private val tabLines = mutableMapOf<EditorTab, Int>()
+
+    fun editorScreenFor(repositoryId: String, path: String, initialSearchQuery: String? = null) =
+        Screen.Editor(repositoryId, path, initialSearchQuery, tabLines[EditorTab(repositoryId, path)] ?: 0)
+
+    fun setLastOpened(repositoryId: String, path: String, line: Int) {
+        tabLines[EditorTab(repositoryId, path)] = line
+        if (config.lastOpenedRepositoryId == repositoryId && config.lastOpenedPath == path && config.lastOpenedLine == line) return
+        config = config.copy(lastOpenedRepositoryId = repositoryId, lastOpenedPath = path, lastOpenedLine = line)
+        AppConfig.save(config, configDir)
+    }
+
+    fun repositoryById(id: String): Repository? = config.repositories.firstOrNull { it.id == id }
+
+    /** (Ré)indexe [repo] avec les réglages courants — incrémental (cache par
+     *  `lastModified`, voir `Indexer`), donc peu coûteux à appeler à chaque ouverture
+     *  d'écran qui en a besoin (navigateur, recherche) plutôt que de le faire une seule
+     *  fois et risquer un index périmé après une modification externe. */
+    fun ensureIndexed(repo: Repository) {
+        // Un seul parcours à la fois par dépôt : le second attend, puis ne relit rien.
+        synchronized(scanLocks.getOrPut(repo.id) { Any() }) {
+            indexer.indexRepository(repo, config.noteExtensions, config.allExtensions, config.idPattern)
+        }
+    }
+
+    private val scanLocks = ConcurrentHashMap<String, Any>()
+
+    /** Nombre de parcours en cours (indicateur "indexation..."). */
+    var indexingCount by mutableIntStateOf(0)
+        private set
+
+    /** Indexation à la demande, hors du thread d'interface. Rien n'est parcouru au lancement. */
+    suspend fun ensureIndexedAsync(vararg repos: Repository) {
+        indexingCount++
+        try {
+            withContext(Dispatchers.IO) { repos.forEach { ensureIndexed(it) } }
+        } finally {
+            indexingCount--
+        }
+    }
+
+    /** Met à jour les réglages globaux (extensions, motif/format d'ID, tri, thème,
+     *  police, langue — Phase 6) et persiste. Répercute la langue sur [Strings]
+     *  immédiatement (recompose toute chaîne traduite affichée, voir `Strings.tr`). */
+    fun updateConfig(transform: (AppConfigState) -> AppConfigState) {
+        config = transform(config)
+        Strings.setLanguage(config.appLanguage)
+        persist()
+    }
+
+    fun addRepository(root: File) {
+        val repo = Repository(
+            id = UUID.randomUUID().toString(),
+            rootPath = root.absolutePath,
+            displayName = root.name,
+            order = config.repositories.size,
+        )
+        config = config.copy(repositories = config.repositories + repo)
+        persist()
+    }
+
+    fun removeRepository(id: String) {
+        indexer.removeRepository(id)
+        config = config.copy(repositories = config.repositories.filterNot { it.id == id })
+        persist()
+        saveTabs(openTabs.filterNot { it.repositoryId == id })
+        val leavesRepo = when (val s = screen) {
+            is Screen.Browser -> s.repositoryId == id
+            is Screen.Editor -> s.repositoryId == id
+            is Screen.Search -> s.repositoryId == id
+            else -> false
+        }
+        if (leavesRepo) screen = Screen.RepositoryList
+    }
+
+    fun setColorTag(id: String, color: String?) {
+        config = config.copy(
+            repositories = config.repositories.map { if (it.id == id) it.copy(colorTag = color) else it },
+        )
+        persist()
+    }
+
+    /** Renomme le DÉPÔT (préférence d'affichage) — pas le dossier disque lui-même, même
+     *  distinction qu'Android (`BrowserViewModel.renameRepository`, round 4 fidélité, gap
+     *  comblé). Ignore un nom vide (`.trim()`). */
+    fun renameRepository(id: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        config = config.copy(
+            repositories = config.repositories.map { if (it.id == id) it.copy(displayName = trimmed) else it },
+        )
+        persist()
+    }
+
+    /** Si `true`, les liens `[[cible|zkId]]` réparés/insérés pour ce dépôt gardent
+     *  l'extension de fichier — voir `Repository.includeExtensionInLinks`. Réglage par
+     *  dépôt, câblé dans le dialogue "Options du dépôt" de `BrowserScreen` (round 5
+     *  fidélité, même dialogue qu'Android `RepositoryOptionsDialog`). */
+    fun setIncludeExtensionInLinks(id: String, enabled: Boolean) {
+        config = config.copy(
+            repositories = config.repositories.map { if (it.id == id) it.copy(includeExtensionInLinks = enabled) else it },
+        )
+        persist()
+    }
+
+    fun toggleFavorite(repositoryId: String, path: String) {
+        config = config.copy(favorites = NoteFavoritesStore.toggle(config.favorites, repositoryId, path))
+        persist()
+    }
+
+    /**
+     * Répercute un renommage/déplacement/suppression/duplication de note sur l'index et les
+     * favoris — gap comblé round 4 (audit de fidélité, "aucune opération de fichier sur une
+     * note"). Les fonctions disque elles-mêmes vivent dans `FileRepositoryAccess`
+     * (`renameNote`/`deleteNote`/`duplicateNote`/`moveNote`) : ces méthodes-ci ne font QUE la
+     * réconciliation d'état applicatif (index en mémoire + favoris), jamais d'E/S — appelées
+     * par `BrowserScreen` juste après un appel réussi côté disque.
+     */
+    fun onNoteRenamed(repo: Repository, oldRelativePath: String, newFile: File) {
+        indexer.removeNote(repo.id, oldRelativePath)
+        indexer.indexNote(repo, newFile, config.idPattern)
+        val newPath = FileRepositoryAccess.relativePath(File(repo.rootPath), newFile)
+        saveTabs(openTabs.map { if (it == EditorTab(repo.id, oldRelativePath)) EditorTab(repo.id, newPath) else it })
+        config = config.copy(
+            favorites = NoteFavoritesStore.rekey(config.favorites, repo.id, oldRelativePath, repo.id, newPath),
+        )
+        persist()
+    }
+
+    fun onNoteDeleted(repo: Repository, relativePath: String) {
+        indexer.removeNote(repo.id, relativePath)
+        saveTabs(openTabs - EditorTab(repo.id, relativePath))
+        config = config.copy(favorites = config.favorites - NoteFavoritesStore.key(repo.id, relativePath))
+        persist()
+    }
+
+    /** [sourceRemoved] : `false` pour un `MoveResult.CopiedButSourceKept` — la source existe
+     *  encore sous son chemin d'origine, son éventuel favori doit y rester, pas être dupliqué
+     *  sur la copie (même précaution qu'Android round 16/28). */
+    fun onNoteMoved(sourceRepo: Repository, oldRelativePath: String, targetRepo: Repository, newFile: File, sourceRemoved: Boolean) {
+        indexer.indexNote(targetRepo, newFile, config.idPattern)
+        if (!sourceRemoved) return
+        indexer.removeNote(sourceRepo.id, oldRelativePath)
+        val newPath = FileRepositoryAccess.relativePath(File(targetRepo.rootPath), newFile)
+        saveTabs(openTabs.map { if (it == EditorTab(sourceRepo.id, oldRelativePath)) EditorTab(targetRepo.id, newPath) else it })
+        config = config.copy(
+            favorites = NoteFavoritesStore.rekey(config.favorites, sourceRepo.id, oldRelativePath, targetRepo.id, newPath),
+        )
+        persist()
+    }
+
+    /** Une note dupliquée ne reprend PAS le favori de l'originale (décision Android round 28 :
+     *  c'est une note distincte). */
+    fun onNoteDuplicated(repo: Repository, newFile: File) {
+        indexer.indexNote(repo, newFile, config.idPattern)
+    }
+
+    private fun persist() {
+        AppConfig.save(config, configDir)
+        // Export durable best-effort dans le dépôt primaire (PLAN.md décision 6) — silencieux
+        // si aucun dépôt n'existe encore ou si le dossier n'est plus accessible.
+        config.repositories.minByOrNull { it.order }?.let { primary ->
+            DurableConfigStore.write(File(primary.rootPath), config)
+        }
+    }
+}

@@ -1,0 +1,595 @@
+package com.zettelium.app.ui
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.zettelium.app.i18n.tr
+import com.zettelium.app.parser.ZettelkastenLinks
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
+
+/**
+ * Écran Réglages. Ordre des sections aligné sur Android round 23 (audit de fidélité round 4) :
+ * Thème -> Éditeur -> Langue -> Fichiers -> Zettelkasten — Android regroupe mode clair/sombre
+ * ET palette de couleurs de l'éditeur dans UNE SEULE section "Thème" (desktop les scindait
+ * auparavant en deux sections distinctes) ; "Éditeur" y porte police/taille/marges/interligne
+ * (desktop n'avait que la police avant ce round). "Tri des notes" n'a pas d'équivalent dans le
+ * `SettingsScreen` Android (c'est un réglage du navigateur là-bas, round 3 de son CLAUDE.md) —
+ * gardé en fin de liste ici plutôt que déplacé dans `BrowserScreen`, non demandé cette session.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(state: ZetteliumAppState) {
+    val config = state.config
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                val back = state.settingsReturn
+                state.settingsReturn = Screen.RepositoryList
+                state.screen = back
+            }) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = tr("settings.back"))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(tr("settings.title"), style = MaterialTheme.typography.headlineSmall)
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            // --- Thème (mode clair/sombre/système + palette de couleurs de l'éditeur) ---
+            SectionTitle(tr("settings.appThemeSection"))
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val modes = listOf(
+                    "system" to tr("settings.languageSystem"),
+                    "light" to tr("settings.appThemeLight"),
+                    "dark" to tr("settings.appThemeDark"),
+                )
+                modes.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        selected = config.themeMode == key,
+                        onClick = { state.updateConfig { it.copy(themeMode = key) } },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    ) { Text(label) }
+                }
+            }
+
+            var themeExpanded by remember { mutableStateOf(false) }
+            val themeOptions = listOf("material" to tr("settings.themeMaterial")) +
+                (EDITOR_COLOR_SCHEMES.keys + config.customEditorSchemes.keys).distinct().map { it to it }
+            ExposedDropdownMenuBox(
+                expanded = themeExpanded,
+                onExpandedChange = { themeExpanded = it },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                OutlinedTextField(
+                    value = themeOptions.firstOrNull { it.first == config.editorColorScheme }?.second ?: config.editorColorScheme,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.theme")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = themeExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = themeExpanded, onDismissRequest = { themeExpanded = false }) {
+                    themeOptions.forEach { (key, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                themeExpanded = false
+                                state.updateConfig { it.copy(editorColorScheme = key) }
+                            },
+                        )
+                    }
+                }
+            }
+
+            // "Modifier les couleurs du thème" — round "inventaire d'UI comparable", demande
+            // explicite de l'utilisateur ("rajoute comme sur android la modification de
+            // thème sur desktop") : port d'`EditorThemesScreen.kt` Android, jusqu'ici
+            // uniquement une palette FIXE ici (`EDITOR_COLOR_SCHEMES`), aucune création de
+            // thème personnalisé possible côté desktop.
+            TextButton(
+                onClick = { state.screen = Screen.EditorThemes },
+                modifier = Modifier.padding(top = 4.dp),
+            ) { Text(tr("settings.editEditorThemes")) }
+
+            // --- Éditeur (police, taille, marges, interligne) ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.editorSection"))
+            var customFonts by remember { mutableStateOf(CustomFonts.list()) }
+            var fontExpanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded = fontExpanded, onExpandedChange = { fontExpanded = it }) {
+                OutlinedTextField(
+                    value = fontLabel(config.editorFont),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.font")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fontExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = fontExpanded, onDismissRequest = { fontExpanded = false }) {
+                    FontMenuItems(
+                        selected = config.editorFont,
+                        includeDefault = false,
+                        customFonts = customFonts,
+                        onSelect = { fontExpanded = false; state.updateConfig { c -> c.copy(editorFont = it) } },
+                        onImport = {
+                            fontExpanded = false
+                            importFont()?.let { name ->
+                                customFonts = CustomFonts.list()
+                                state.updateConfig { c -> c.copy(editorFont = CustomFonts.familyName(name)) }
+                            }
+                        },
+                        onDelete = { name ->
+                            CustomFonts.delete(name)
+                            customFonts = CustomFonts.list()
+                            state.updateConfig { c ->
+                                c.copy(
+                                    editorFont = if (c.editorFont == CustomFonts.familyName(name)) EDITOR_FONTS.first().label else c.editorFont,
+                                    previewFont = if (c.previewFont == CustomFonts.familyName(name)) "" else c.previewFont,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            FloatStepperRow(
+                label = tr("settings.fontSize"),
+                value = config.editorFontSize,
+                step = 1f,
+                min = 8f,
+                max = 40f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(editorFontSize = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.marginHorizontal"),
+                value = config.editorMarginHorizontal,
+                step = 2f,
+                min = 0f,
+                max = 64f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(editorMarginHorizontal = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.marginVertical"),
+                value = config.editorMarginVertical,
+                step = 2f,
+                min = 0f,
+                max = 64f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(editorMarginVertical = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.lineSpacing"),
+                value = config.editorLineSpacing,
+                step = 0.1f,
+                min = 0.8f,
+                max = 3f,
+                decimals = 1,
+                onValueChange = { state.updateConfig { c -> c.copy(editorLineSpacing = it) } },
+            )
+
+            // --- Aperçu : rendu de la prévisualisation, indépendant de l'éditeur ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.previewSection"))
+            var previewFontExpanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded = previewFontExpanded, onExpandedChange = { previewFontExpanded = it }) {
+                OutlinedTextField(
+                    value = fontLabel(config.previewFont),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.previewFont")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = previewFontExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = previewFontExpanded, onDismissRequest = { previewFontExpanded = false }) {
+                    FontMenuItems(
+                        selected = config.previewFont,
+                        includeDefault = true,
+                        customFonts = customFonts,
+                        onSelect = { previewFontExpanded = false; state.updateConfig { c -> c.copy(previewFont = it) } },
+                        onImport = {
+                            previewFontExpanded = false
+                            importFont()?.let { name ->
+                                customFonts = CustomFonts.list()
+                                state.updateConfig { c -> c.copy(previewFont = CustomFonts.familyName(name)) }
+                            }
+                        },
+                        onDelete = { name ->
+                            CustomFonts.delete(name)
+                            customFonts = CustomFonts.list()
+                            state.updateConfig { c ->
+                                c.copy(
+                                    editorFont = if (c.editorFont == CustomFonts.familyName(name)) EDITOR_FONTS.first().label else c.editorFont,
+                                    previewFont = if (c.previewFont == CustomFonts.familyName(name)) "" else c.previewFont,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            FloatStepperRow(
+                label = tr("settings.fontSize"),
+                value = config.previewFontSize,
+                step = 1f,
+                min = 10f,
+                max = 32f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(previewFontSize = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.previewHeadingScale"),
+                value = config.previewHeadingScale,
+                step = 0.1f,
+                min = 0.5f,
+                max = 3f,
+                decimals = 1,
+                onValueChange = { state.updateConfig { c -> c.copy(previewHeadingScale = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.lineSpacing"),
+                value = config.previewLineSpacing,
+                step = 0.1f,
+                min = 0.8f,
+                max = 3f,
+                decimals = 1,
+                onValueChange = { state.updateConfig { c -> c.copy(previewLineSpacing = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.marginHorizontal"),
+                value = config.previewMarginHorizontal,
+                step = 4f,
+                min = 0f,
+                max = 200f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(previewMarginHorizontal = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.previewTextIndent"),
+                value = config.previewTextIndent,
+                step = 4f,
+                min = 0f,
+                max = 200f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(previewTextIndent = it) } },
+            )
+            FloatStepperRow(
+                label = tr("settings.previewHeadingSpacing"),
+                value = config.previewHeadingSpacing,
+                step = 2f,
+                min = 0f,
+                max = 64f,
+                decimals = 0,
+                onValueChange = { state.updateConfig { c -> c.copy(previewHeadingSpacing = it) } },
+            )
+
+            // --- Langue ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.languageSection"))
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val languages = listOf(
+                    "system" to tr("settings.languageSystem"),
+                    "fr" to tr("settings.languageFr"),
+                    "en" to tr("settings.languageEn"),
+                )
+                languages.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        selected = config.appLanguage == key,
+                        onClick = { state.updateConfig { it.copy(appLanguage = key) } },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = languages.size),
+                    ) { Text(label) }
+                }
+            }
+
+            // --- Fichiers ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.filesSection"))
+            var extensionsText by remember(config.noteExtensions) { mutableStateOf(config.noteExtensions.joinToString(", ")) }
+            OutlinedTextField(
+                value = extensionsText,
+                onValueChange = { text ->
+                    extensionsText = text
+                    val parsed = text.split(",", " ").map { it.trim().removePrefix(".") }.filter { it.isNotEmpty() }
+                    if (parsed.isNotEmpty()) state.updateConfig { it.copy(noteExtensions = parsed) }
+                },
+                label = { Text(tr("settings.extensions")) },
+                singleLine = true,
+                enabled = !config.allExtensions,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                tr("settings.extensionsHelp"),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.allExtensions,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(allExtensions = checked) } },
+                )
+                Text(tr("settings.allExtensions"))
+            }
+
+            // --- Recherche ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.searchSection"))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.searchAccentSensitive,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(searchAccentSensitive = checked) } },
+                )
+                Text(tr("settings.searchAccentSensitive"))
+            }
+            Text(
+                tr("settings.searchAccentSensitiveHelp"),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+
+            // --- Zettelkasten ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.zettelkastenSection"))
+            var idPatternText by remember(config.idPattern) { mutableStateOf(config.idPattern) }
+            OutlinedTextField(
+                value = idPatternText,
+                onValueChange = { text ->
+                    idPatternText = text
+                    state.updateConfig { it.copy(idPattern = text) }
+                },
+                label = { Text(tr("settings.idPattern")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(tr("settings.idPatternHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+
+            var idFormatText by remember(config.idGenerationFormat) { mutableStateOf(config.idGenerationFormat) }
+            OutlinedTextField(
+                value = idFormatText,
+                onValueChange = { text ->
+                    idFormatText = text
+                    state.updateConfig { it.copy(idGenerationFormat = text) }
+                },
+                label = { Text(tr("settings.idFormat")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Text(tr("settings.idFormatHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            val sampleId = remember(idFormatText) { runCatching { ZettelkastenLinks.generateId(format = idFormatText) }.getOrDefault("?") }
+            Text(tr("settings.idPreview", sampleId), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+
+            // --- Greffons : dépôt "source" dont plugins/ est proposé dans tous les dépôts ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.pluginsSection"))
+            var pluginsRepoExpanded by remember { mutableStateOf(false) }
+            val noneLabel = tr("settings.globalPluginsRepoNone")
+            val pluginsRepoOptions = listOf<Pair<String?, String>>(null to noneLabel) +
+                config.repositories.map { it.id to it.displayName }
+            ExposedDropdownMenuBox(
+                expanded = pluginsRepoExpanded,
+                onExpandedChange = { pluginsRepoExpanded = it },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = pluginsRepoOptions.firstOrNull { it.first == config.globalPluginsRepositoryId }?.second ?: noneLabel,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.globalPluginsRepo")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = pluginsRepoExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = pluginsRepoExpanded, onDismissRequest = { pluginsRepoExpanded = false }) {
+                    pluginsRepoOptions.forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                pluginsRepoExpanded = false
+                                state.updateConfig { it.copy(globalPluginsRepositoryId = id) }
+                            },
+                        )
+                    }
+                }
+            }
+            Text(tr("settings.globalPluginsRepoHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.shortcutsSection"))
+            ShortcutSettings(state)
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun ShortcutSettings(state: ZetteliumAppState) {
+    var capturing by remember { mutableStateOf<ShortcutAction?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) { onDispose { state.shortcutCapture = null } }
+
+    fun stop() {
+        capturing = null
+        state.shortcutCapture = null
+    }
+
+    fun start(action: ShortcutAction) {
+        capturing = action
+        message = null
+        state.shortcutCapture = capture@{ chord ->
+            if (chord == null) return@capture stop()
+            if (!chord.isAssignable()) {
+                message = tr("settings.shortcutRefused", chord.label())
+                return@capture
+            }
+            val previous = Shortcuts.actionFor(state.config.shortcuts, chord)?.takeIf { it != action }
+            state.updateConfig { it.copy(shortcuts = Shortcuts.assign(it.shortcuts, action, chord)) }
+            message = previous?.let { tr("settings.shortcutMoved", chord.label(), tr(it.labelKey)) }
+            stop()
+        }
+    }
+
+    Text(tr("settings.shortcutsHelp"), style = MaterialTheme.typography.bodySmall)
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    ShortcutAction.entries.forEach { action ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(tr(action.labelKey), modifier = Modifier.weight(1f))
+            TextButton(onClick = { if (capturing == action) stop() else start(action) }) {
+                Text(
+                    if (capturing == action) tr("settings.shortcutPress")
+                    else Shortcuts.chordFor(state.config.shortcuts, action)?.label() ?: tr("settings.shortcutNone"),
+                )
+            }
+            TextButton(onClick = { stop(); state.updateConfig { it.copy(shortcuts = Shortcuts.assign(it.shortcuts, action, null)) } }) {
+                Text(tr("settings.shortcutClear"))
+            }
+        }
+    }
+    TextButton(onClick = { stop(); message = null; state.updateConfig { it.copy(shortcuts = emptyMap()) } }) {
+        Text(tr("settings.shortcutsReset"))
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
+}
+
+/**
+ * Saisie numérique directe (`OutlinedTextField`, clavier décimal) + boutons +/- — gap d'audit
+ * round 4 comblé : Android (`FloatStepperRow`, round 23 de son CLAUDE.md) propose les deux
+ * mécanismes ensemble pour taille de police/marges/interligne, desktop n'avait aucun réglage
+ * pour ces trois valeurs avant ce round. Valeur clampée à [min]/[max] à chaque frappe valide
+ * (pas seulement à la perte de focus, plus simple ici et sans effet de bord perceptible sur un
+ * `OutlinedTextField` Compose Desktop standard — contrairement à l'`EditText` natif Android,
+ * réaffecter la valeur ne perturbe pas la connexion IME/le focus).
+ */
+@Composable
+private fun FloatStepperRow(
+    label: String,
+    value: Float,
+    step: Float,
+    min: Float,
+    max: Float,
+    decimals: Int,
+    onValueChange: (Float) -> Unit,
+) {
+    var text by remember(value) { mutableStateOf(formatStepperValue(value, decimals)) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(label, modifier = Modifier.weight(1f))
+        IconButton(onClick = { onValueChange((value - step).coerceIn(min, max)) }) {
+            Icon(Icons.Filled.Remove, contentDescription = null)
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { newText ->
+                text = newText
+                newText.toFloatOrNull()?.let { onValueChange(it.coerceIn(min, max)) }
+            },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.widthIn(min = 64.dp, max = 72.dp),
+        )
+        IconButton(onClick = { onValueChange((value + step).coerceIn(min, max)) }) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+        }
+    }
+}
+
+private fun formatStepperValue(value: Float, decimals: Int): String =
+    if (decimals <= 0) value.toInt().toString() else "%.${decimals}f".format(value)
+
+/** Libellé affiché d'une référence de police (`""` = défaut, `custom:<fichier>` = nom sans extension). */
+private fun fontLabel(family: String): String = when {
+    family.isEmpty() -> tr("settings.previewFontDefault")
+    family.startsWith(CustomFonts.PREFIX) -> CustomFonts.label(family.removePrefix(CustomFonts.PREFIX))
+    else -> family
+}
+
+/** Entrées du menu de police : [Par défaut], polices génériques, polices importées (avec suppression), import. */
+@Composable
+private fun FontMenuItems(
+    selected: String,
+    includeDefault: Boolean,
+    customFonts: List<String>,
+    onSelect: (String) -> Unit,
+    onImport: () -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    @Composable
+    fun entry(label: String, family: String, trailing: (@Composable () -> Unit)? = null) {
+        DropdownMenuItem(
+            text = { Text(label) },
+            leadingIcon = { if (family == selected) Icon(Icons.Filled.Check, contentDescription = null) },
+            trailingIcon = trailing,
+            onClick = { onSelect(family) },
+        )
+    }
+    if (includeDefault) entry(tr("settings.previewFontDefault"), "")
+    EDITOR_FONTS.forEach { entry(it.label, it.label) }
+    customFonts.forEach { fileName ->
+        entry(CustomFonts.label(fileName), CustomFonts.familyName(fileName)) {
+            IconButton(onClick = { onDelete(fileName) }) {
+                Icon(Icons.Filled.Delete, contentDescription = tr("settings.fontDelete"))
+            }
+        }
+    }
+    HorizontalDivider()
+    DropdownMenuItem(
+        text = { Text(tr("settings.fontImport")) },
+        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+        onClick = onImport,
+    )
+}
+
+/** Sélecteur de fichier + import ; `null` si annulé ou invalide (le message d'erreur est alors affiché). */
+private fun importFont(): String? {
+    val chooser = JFileChooser().apply {
+        dialogTitle = tr("settings.fontImport")
+        fileFilter = FileNameExtensionFilter(tr("settings.fontFileFilter"), "ttf", "otf", "ttc")
+    }
+    if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return null
+    val name = CustomFonts.import(chooser.selectedFile)
+    if (name == null) javax.swing.JOptionPane.showMessageDialog(null, tr("settings.fontImportFailed"))
+    return name
+}

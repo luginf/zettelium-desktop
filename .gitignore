@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+app/build/
+
+# Config utilisateur locale (dépôts enregistrés, réglages) - jamais à commiter
+.config/zettelium/
+
+# JRE Windows téléchargé par build-windows.sh
+windows/cache/

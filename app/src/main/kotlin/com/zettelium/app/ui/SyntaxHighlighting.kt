@@ -1,0 +1,180 @@
+package com.zettelium.app.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.em
+import com.zettelium.app.parser.Txt2TagsRegexes
+
+/**
+ * Coloration syntaxique de l'éditeur — port de
+ * `../zettelium-android/.../ui/SyntaxHighlighting.kt`. La reconnaissance passe par
+ * [Txt2TagsRegexes] — la MÊME banque de regex que `parser/Txt2TagsParser.kt` — pour ne
+ * jamais diverger de la syntaxe réellement reconnue par le parseur/l'aperçu, exactement
+ * comme côté Android.
+ *
+ * Mécanisme d'application entièrement différent d'Android (`Editable`/`ForegroundColorSpan`
+ * façon `TextView`, sans équivalent Compose Desktop) : ici, [computeSyntaxSpans] reste une
+ * fonction PURE (testable en JVM, aucune dépendance Compose/graphique), et
+ * [SyntaxHighlightTransformation] l'utilise pour construire un `VisualTransformation` —
+ * appliqué à un `TextField`/`BasicTextField` Compose Desktop standard. Un
+ * `VisualTransformation` ne fait QUE changer l'apparence du texte affiché (couleurs, poids),
+ * jamais son contenu ni sa longueur : [OffsetMapping.Identity] suffit donc (aucun caractère
+ * ajouté/retiré), ce qui évite tout risque de désynchronisation curseur/frappe — le piège
+ * documenté côté Android (rounds 15/19bis/20, voir CLAUDE.md zettelium-android) venait d'un
+ * mécanisme de spans mutables sur un `Editable` recomposé à chaque frappe, une classe de
+ * problème qui n'existe pas ici : le texte "source de vérité" (`TextFieldValue.text`,
+ * `EditorScreen.content`) n'est JAMAIS modifié par la coloration, seule sa représentation
+ * affichée l'est, recalculée à chaque frappe sans état à réconcilier.
+ */
+enum class SyntaxSpanKind { HEADING, COMMENT, MARKUP }
+
+data class SyntaxSpan(val start: Int, val end: Int, val kind: SyntaxSpanKind, val level: Int = 0)
+
+private val MARKUP_REGEXES = listOf(
+    Txt2TagsRegexes.fontBold,
+    Txt2TagsRegexes.fontItalic,
+    Txt2TagsRegexes.fontUnderline,
+    Txt2TagsRegexes.fontStrike,
+)
+
+/** Niveau du titre si la ligne est un titre txt2tags (`=`/`+`) ou markdown ATX, sinon `null`. */
+private fun headingLevel(line: String): Int? {
+    Txt2TagsRegexes.title.find(line)?.let { return it.groupValues[1].length }
+    Txt2TagsRegexes.numtitle.find(line)?.let { return it.groupValues[1].length }
+    Txt2TagsRegexes.markdownHeading.find(line)?.let { return it.groupValues[1].length }
+    return null
+}
+
+/** Regex de FERMETURE si [line] ouvre un bloc de code (```` ``` ````/`"""`/`'''`), sinon
+ *  `null` — même trio de délimiteurs que `Txt2TagsParser`, pour que l'éditeur cesse
+ *  d'interpréter le contenu d'un bloc de code exactement là où le parseur bloc le ferait. */
+private fun codeBlockCloseFor(line: String): Regex? = when {
+    Txt2TagsRegexes.blockVerbOpen.matches(line) -> Txt2TagsRegexes.blockVerbClose
+    Txt2TagsRegexes.blockRawOpen.matches(line) -> Txt2TagsRegexes.blockRawClose
+    Txt2TagsRegexes.blockTaggedOpen.matches(line) -> Txt2TagsRegexes.blockTaggedClose
+    else -> null
+}
+
+/**
+ * Calcule les spans de coloration ligne par ligne (pas un appel au parseur bloc complet —
+ * une passe "regex par ligne" légère, cohérent avec PLAN.md section 2). Un bloc de code en
+ * cours (ouverture non encore refermée) porte un état minimal d'une ligne à l'autre — aucune
+ * ligne à l'intérieur (ouverture et fermeture comprises) ne reçoit de span : pas
+ * d'interprétation markdown/txt2tags à l'intérieur, cohérent avec l'aperçu qui traite déjà
+ * tout `CodeBlock` comme du texte opaque.
+ */
+fun computeSyntaxSpans(text: String): List<SyntaxSpan> {
+    val spans = mutableListOf<SyntaxSpan>()
+    var lineStart = 0
+    var codeBlockClose: Regex? = null
+    while (lineStart <= text.length) {
+        val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+        if (lineEnd > lineStart) {
+            val line = text.substring(lineStart, lineEnd)
+            if (codeBlockClose != null) {
+                if (codeBlockClose!!.matches(line)) codeBlockClose = null
+            } else {
+                val closesNewBlock = codeBlockCloseFor(line)
+                if (closesNewBlock != null) {
+                    codeBlockClose = closesNewBlock
+                } else if (
+                    !Txt2TagsRegexes.oneLineVerb.containsMatchIn(line) &&
+                    !Txt2TagsRegexes.oneLineRaw.containsMatchIn(line) &&
+                    !Txt2TagsRegexes.oneLineTagged.containsMatchIn(line)
+                ) {
+                    val isComment = line.startsWith("%")
+                    val level = if (isComment) null else headingLevel(line)
+                    when {
+                        isComment -> spans.add(SyntaxSpan(lineStart, lineEnd, SyntaxSpanKind.COMMENT))
+                        level != null -> spans.add(SyntaxSpan(lineStart, lineEnd, SyntaxSpanKind.HEADING, level))
+                        else -> for (regex in MARKUP_REGEXES) {
+                            for (m in regex.findAll(line)) {
+                                val ms = lineStart + m.range.first
+                                val me = (lineStart + m.range.last + 1).coerceAtMost(text.length)
+                                if (ms < me) spans.add(SyntaxSpan(ms, me, SyntaxSpanKind.MARKUP))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (lineEnd >= text.length) break
+        lineStart = lineEnd + 1
+    }
+    return spans
+}
+
+private fun headingSizeProportion(level: Int) = when (level) {
+    1 -> 1.5f
+    2 -> 1.35f
+    3 -> 1.2f
+    4 -> 1.1f
+    else -> 1.0f
+}
+
+/**
+ * Plus grande proportion de titre présente dans [text] (`1f` s'il n'y a aucun titre) — sert à
+ * `EditorScreen` pour ne jamais fixer une `lineHeight` de champ de texte plus petite que la
+ * plus grande police de titre qu'elle doit contenir (voir doc de [buildHighlightedAnnotatedString]
+ * pour le mécanisme de coloration). Un `BasicTextField` Compose Desktop applique une
+ * `lineHeight` ABSOLUE et UNIFORME à toutes les lignes du champ, calculée une fois depuis la
+ * taille de police de BASE du `TextStyle` — contrairement à un `TextView` Android natif
+ * (`RelativeSizeSpan`), qui agrandit sa propre hauteur de ligne à la volée pour chaque ligne
+ * selon son plus grand span. Sans ce correctif, une `lineHeight` calculée seulement à partir de
+ * `editorFontSize` (ex. `editorLineSpacing = 1.0`, donc `lineHeight == editorFontSize`) est
+ * plus PETITE que le rendu réel d'un titre de niveau 1 (`1.5em`, le plus gros) — Skia compresse
+ * alors le glyphe surdimensionné dans une boîte de ligne trop courte, un titre de niveau 1
+ * (visuellement le plus important) apparaissant de ce fait plus petit/tassé qu'un titre de
+ * niveau 3, EXACTEMENT à l'envers de la hiérarchie voulue (bug rapporté par l'utilisateur).
+ */
+fun maxHeadingSizeProportion(text: String): Float =
+    computeSyntaxSpans(text)
+        .filter { it.kind == SyntaxSpanKind.HEADING }
+        .maxOfOrNull { headingSizeProportion(it.level) }
+        ?: 1f
+
+/** Construit l'`AnnotatedString` affichée à partir de [text] + des spans calculés — utilisé
+ *  à la fois par le `VisualTransformation` de l'éditeur et testable indépendamment. */
+fun buildHighlightedAnnotatedString(
+    text: String,
+    headingColor: Color,
+    commentColor: Color,
+    markupColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    for (span in computeSyntaxSpans(text)) {
+        val start = span.start.coerceIn(0, text.length)
+        val end = span.end.coerceIn(0, text.length)
+        if (start >= end) continue
+        val style = when (span.kind) {
+            SyntaxSpanKind.HEADING -> SpanStyle(
+                color = headingColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = headingSizeProportion(span.level).em,
+            )
+            SyntaxSpanKind.COMMENT -> SpanStyle(color = commentColor)
+            SyntaxSpanKind.MARKUP -> SpanStyle(color = markupColor)
+        }
+        addStyle(style, start, end)
+    }
+}
+
+/**
+ * `VisualTransformation` de la coloration syntaxique — [OffsetMapping.Identity] car cette
+ * transformation ne change jamais la longueur/le contenu du texte affiché, seulement son
+ * style (voir doc de fichier).
+ */
+class SyntaxHighlightTransformation(
+    private val headingColor: Color,
+    private val commentColor: Color,
+    private val markupColor: Color,
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText =
+        TransformedText(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor), OffsetMapping.Identity)
+}
