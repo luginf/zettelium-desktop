@@ -12,3 +12,6 @@ app/build/
 
 # JRE Windows téléchargé par build-windows.sh
 windows/cache/
+
+# JRE Linux téléchargé par build-appimage.sh
+linux/cache/

@@ -18,10 +18,13 @@ sealed interface PluginOutcome {
     // Page HTML (corps, scripts inline compris) ouverte dans le navigateur système, voir
     // PluginHtmlPage.
     data class Html(val title: String, val html: String) : PluginOutcome
+
+    // Ouvre "Nouvelle note" avec [name] (sans extension), sélectionné à partir de [selectStart].
+    data class NewNote(val name: String, val selectStart: Int) : PluginOutcome
 }
 
 // Le script d'enveloppe côté JS (PluginHost) sérialise le résultat en lignes : "T\n<texte>",
-// "M\n<message>", "D\n<kind>\n<titre>\n<légende>\n<ligne de modules>..." ou "H\n<titre>\n<html>".
+// "M\n<message>", "N\n<début>\n<nom>", "D\n<kind>\n<titre>\n<légende>\n<ligne de modules>..." ou "H\n<titre>\n<html>".
 fun parsePluginOutput(raw: String?): PluginOutcome? {
     if (raw == null) return null
     val newline = raw.indexOf('\n')
@@ -30,6 +33,15 @@ fun parsePluginOutput(raw: String?): PluginOutcome? {
     return when (raw.substring(0, newline)) {
         "T" -> PluginOutcome.Replace(body)
         "M" -> PluginOutcome.Message(body)
+        "N" -> {
+            val startEnd = body.indexOf('\n')
+            if (startEnd < 0) return null
+            val start = body.substring(0, startEnd).toIntOrNull() ?: return null
+            val name = body.substring(startEnd + 1).trim()
+            // Un nom, pas un chemin : la note reste dans le dossier courant.
+            if (name.isEmpty() || name.startsWith(".") || name.contains('/') || name.contains('\\')) return null
+            PluginOutcome.NewNote(name, start.coerceIn(0, name.length))
+        }
         "D" -> {
             val lines = body.split('\n')
             if (lines.size < 4) return null

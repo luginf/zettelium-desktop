@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.ListItem
@@ -41,7 +40,7 @@ fun BackupRestoreDialog(backups: List<File>, onRestore: (File) -> Unit, onDismis
                 if (backups.isEmpty()) {
                     Text(tr("editor.backupRestoreEmpty"), modifier = Modifier.padding(top = 12.dp))
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp)) {
+                    ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp)) {
                         items(backups, key = { it.absolutePath }) { backup ->
                             ListItem(
                                 headlineContent = { Text(dateFormat.format(Date(backup.lastModified()))) },

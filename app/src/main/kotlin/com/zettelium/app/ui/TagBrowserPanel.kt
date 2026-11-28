@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.ListItem
@@ -40,7 +39,7 @@ fun TagBrowserPanel(tagCounts: List<Pair<String, Int>>, onSelect: (String) -> Un
             if (tagCounts.isEmpty()) {
                 Text(tr("search.tagsEmpty"), modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                ScrollList(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     items(tagCounts, key = { it.first }) { (tag, count) ->
                         ListItem(
                             headlineContent = { Text("#$tag") },

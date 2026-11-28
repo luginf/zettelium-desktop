@@ -1,47 +1,60 @@
 # Zettelium Desktop
 
-Application de prise de notes Zettelkasten en syntaxe [txt2tags](https://txt2tags.org/), écrite en Kotlin avec Compose for Desktop. Les notes restent de simples fichiers texte dans les dossiers de votre choix.
+English | [Français](README.fr.md)
 
-Une version navigateur existe aussi : [zettelium-web](https://github.com/luginf/zettelium-web) ([essayer en ligne](https://luginf.github.io/zettelium-web/zettelium.html)).
+A Zettelkasten note-taking application using the [txt2tags](https://txt2tags.org/) syntax, written in Kotlin with Compose for Desktop. Your notes stay plain text files in the folders you choose.
 
-## Fonctions
+Other versions: [Zettelium for Android](https://github.com/luginf/zettelium-android) and a browser version, [zettelium-web](https://github.com/luginf/zettelium-web) ([try it online](https://luginf.github.io/zettelium-web/zettelium.html)).
 
-- Plusieurs dépôts (dossiers), avec sous-dossiers et couleur d'identification
-- Éditeur avec coloration syntaxique, aperçu, sommaire et cases à cocher
-- Liens `[[cible|id]]`, liens entrants, génération d'identifiants, réparation des liens
-- Recherche par nom, contenu ou `#tag`, favoris
-- Onglets réorganisables, raccourcis clavier réglables
-- Chiffrement de notes compatible QOwnNotes, sauvegardes
-- Greffons JavaScript, thèmes de couleurs, polices personnalisées
-- Interface en français et en anglais
+## Download
 
-## Compiler et lancer
+From the [latest release](https://github.com/luginf/zettelium-desktop/releases/latest), Java included:
 
-Il faut un JDK 21. Sous Linux :
+- Linux x86_64: `Zettelium-x86_64.AppImage` (`chmod +x`, then run it)
+- Windows x64 (experimental): `zettelium-windows-x64.zip`, unzip and run `Zettelium.exe`
+
+## Features
+
+- Several repositories (folders), with subfolders and an identifying color
+- Editor with syntax highlighting, preview, table of contents and checkboxes
+- `[[target|id]]` links, backlinks, ID generation, link repair
+- Search by name, content or `#tag`, favorites
+- Reorderable tabs, configurable keyboard shortcuts
+- QOwnNotes-compatible note encryption, backups
+- JavaScript plugins, color themes, custom fonts
+- Interface in French, English, Spanish and German
+
+## Build and run
+
+A JDK 21 is required. On Linux:
 
 ```sh
 ./gradlew :app:createDistributable
 ./zettelium-desktop.sh
 ```
 
-Tests : `./gradlew :app:test`
+Tests: `./gradlew :app:test`
 
-La configuration est enregistrée dans `~/.config/zettelium/`.
+The configuration is stored in `~/.config/zettelium/`.
 
-## Windows (expérimental)
+## AppImage
+
+`./build-appimage.sh` (appimagetool, zsync, curl, python3, inkscape) produces `app/build/appimage/Zettelium-x86_64.AppImage`.
+
+## Windows (experimental)
 
 ```sh
 ./build-windows.sh
 ```
 
-Le script, à lancer depuis Linux (mingw-w64, curl, python3, zip, unzip), produit une archive portable `app/build/windows/zettelium-windows-x64.zip` : la décompresser puis lancer `Zettelium.exe`. La configuration est dans `%APPDATA%\Zettelium`.
+This script, run from Linux (mingw-w64, curl, python3, zip, unzip), produces a portable archive `app/build/windows/zettelium-windows-x64.zip`: unzip it and run `Zettelium.exe`. The configuration is in `%APPDATA%\Zettelium`.
 
-Cette version n'a été essayée que sous Wine, pas sur un vrai Windows.
+This version has only been tried under Wine, not on a real Windows.
 
-## Documentation de développement
+## Developer documentation (in French)
 
-`PLAN.md` (architecture), `SKILLS.md` (structure et conventions), `CLAUDE.md` (journal de développement).
+`PLAN.md` (architecture), `SKILLS.md` (structure and conventions), `CLAUDE.md` (development log).
 
-## Licence
+## License
 
-BSD 2 clauses, voir `LICENSE`. La syntaxe reconnue suit celle de [txt2tags](https://txt2tags.org/), dont certaines expressions régulières sont adaptées.
+2-clause BSD, see `LICENSE`. The recognized syntax follows that of [txt2tags](https://txt2tags.org/), some of whose regular expressions are adapted.

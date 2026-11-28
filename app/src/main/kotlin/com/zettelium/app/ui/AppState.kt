@@ -30,10 +30,26 @@ sealed class Screen {
      *  (bouton loupe de la page d'accueil/du navigateur). */
     data class Search(val repositoryId: String?, val initialMode: SearchMode? = null, val initialQuery: String? = null) : Screen()
     data object Settings : Screen()
+    data object Help : Screen()
     /** Gestion des thèmes de couleurs de l'éditeur (liste + éditeur) — round "inventaire
      *  d'UI comparable", demande explicite de l'utilisateur : port d'`EditorThemesScreen.kt`
      *  Android. */
     data object EditorThemes : Screen()
+}
+
+enum class SettingsPage { MAIN, EDITOR, SHORTCUTS }
+
+/** Écran affiché au lancement ; accueil si la note ou le dépôt voulu n'existe plus. */
+fun initialScreen(config: AppConfigState, isFile: (Repository, String) -> Boolean, isDirectory: (Repository) -> Boolean): Screen {
+    fun repo(id: String?) = config.repositories.firstOrNull { it.id == id }
+    return when (config.startupMode) {
+        "home" -> null
+        "last_repo" -> repo(config.lastRepositoryId ?: config.lastOpenedRepositoryId)
+            ?.takeIf(isDirectory)?.let { Screen.Browser(it.id) }
+        else -> repo(config.lastOpenedRepositoryId)?.let { r ->
+            config.lastOpenedPath?.takeIf { isFile(r, it) }?.let { Screen.Editor(r.id, it, initialLine = config.lastOpenedLine) }
+        }
+    } ?: Screen.RepositoryList
 }
 
 /** Onglet de note ouvert (clé = dépôt + chemin relatif). */
@@ -68,6 +84,26 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     /** Écran réaffiché par "retour" dans les Réglages (l'éditeur quand ils sont ouverts depuis
      *  son menu "⋮", sinon la liste des dépôts). */
     var settingsReturn: Screen = Screen.RepositoryList
+    var settingsPage by mutableStateOf(SettingsPage.MAIN)
+    var helpReturn: Screen = Screen.RepositoryList
+
+    fun openSettings(from: Screen) {
+        settingsReturn = from
+        settingsPage = SettingsPage.MAIN
+        screen = Screen.Settings
+    }
+
+    fun openHelp(from: Screen) {
+        helpReturn = from
+        screen = Screen.Help
+    }
+
+    /** Retient le dépôt affiché pour le démarrage "dernier dépôt". */
+    fun rememberRepository(id: String) {
+        if (config.lastRepositoryId == id) return
+        config = config.copy(lastRepositoryId = id)
+        AppConfig.save(config, configDir)
+    }
 
     /**
      * Reflète `dirty` de l'éditeur actuellement monté (`null`/`false` sinon) — permet à
@@ -133,7 +169,11 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     init {
         Strings.setLanguage(config.appLanguage)
         pruneTabs()
-        reopenLastNote()
+        screen = initialScreen(
+            config,
+            isFile = { repo, path -> File(File(repo.rootPath), path).isFile },
+            isDirectory = { File(it.rootPath).isDirectory },
+        )
     }
 
     val openTabs: List<EditorTab> get() = config.openTabs.mapNotNull { EditorTab.decode(it) }
@@ -197,14 +237,6 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         if (tabs.size < 2 || index < 0) return
         val next = tabs[(index + delta).mod(tabs.size)]
         screen = editorScreenFor(next.repositoryId, next.path)
-    }
-
-    // Rouvre au lancement la dernière note ouverte (et sa ligne) si elle existe encore.
-    private fun reopenLastNote() {
-        val repo = config.lastOpenedRepositoryId?.let { repositoryById(it) } ?: return
-        val path = config.lastOpenedPath ?: return
-        if (!File(File(repo.rootPath), path).isFile) return
-        screen = Screen.Editor(repo.id, path, initialLine = config.lastOpenedLine)
     }
 
     /** Mémorise la note ouverte et sa ligne (écriture locale seule, pas d'export durable). */

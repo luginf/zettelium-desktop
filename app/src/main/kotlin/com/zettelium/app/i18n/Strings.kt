@@ -7,13 +7,13 @@ import java.util.Locale
 import java.util.ResourceBundle
 
 /**
- * i18n FR/EN via `java.util.ResourceBundle` — mécanisme suggéré par PLAN.md section 6,
+ * i18n FR/EN/ES/DE via `java.util.ResourceBundle` — mécanisme suggéré par PLAN.md section 6,
  * confirmé ici comme le plus adapté à Compose Desktop : ni `strings.xml`
  * (Android, résolu par `stringResource`/`AppCompatDelegate`) ni dictionnaire JS chargé au
  * runtime (`zettelium-web/src/i18n.js`) n'ont d'équivalent direct sur un JVM desktop pur,
  * mais `ResourceBundle` est un mécanisme standard du JDK — aucune dépendance
  * supplémentaire, fichiers `.properties` dans `src/main/resources/i18n/`
- * (`Messages_fr.properties` langue par défaut, `Messages_en.properties`), lus en UTF-8
+ * (`Messages_{fr,en,es,de}.properties`), lus en UTF-8
  * (comportement par défaut de `PropertyResourceBundle` depuis le JDK 9).
  *
  * [currentLocale] est un état Compose ([mutableStateOf]), pas une simple variable —
@@ -23,18 +23,20 @@ import java.util.ResourceBundle
  * (spécifique Android, sans équivalent ici).
  */
 object Strings {
+    val LANGUAGES = listOf("fr", "en", "es", "de")
+
     var currentLocale: Locale by mutableStateOf(resolveLocale("system"))
         private set
 
-    /** [languageCode] : `"system"`/`"fr"`/`"en"` — voir `AppConfigState.appLanguage`. */
+    /** [languageCode] : `"system"` ou l'un de [LANGUAGES] ; voir `AppConfigState.appLanguage`. */
     fun setLanguage(languageCode: String) {
         currentLocale = resolveLocale(languageCode)
     }
 
-    private fun resolveLocale(languageCode: String): Locale = when (languageCode) {
-        "fr" -> Locale.FRENCH
-        "en" -> Locale.ENGLISH
-        else -> if (Locale.getDefault().language == "fr") Locale.FRENCH else Locale.ENGLISH
+    // "system" (ou inconnu) : langue du système si elle est traduite, sinon anglais.
+    private fun resolveLocale(languageCode: String): Locale {
+        val code = languageCode.takeIf { it in LANGUAGES } ?: Locale.getDefault().language.takeIf { it in LANGUAGES } ?: "en"
+        return Locale.forLanguageTag(code)
     }
 
     /**

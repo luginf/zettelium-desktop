@@ -1,0 +1,72 @@
+= Principio =
+
+Un **repositorio** es una carpeta de tu disco. Cada **nota** es un archivo de texto: Zettelium no tiene base de datos, tus archivos se pueden leer en cualquier parte.
+
+= Repositorios y notas =
+
+- Inicio: "Añadir un repositorio" elige una carpeta. Quitarlo de la lista no borra ningún archivo.
+- Dentro de un repositorio: ordenar, crear una nota, buscar, actualizar.
+- Menú ⋮ del repositorio: renombrar, reparar enlaces, extensión en los enlaces, color, ajustes, ayuda, quitar.
+- Menú ⋮ de una nota de la lista: renombrar, mover, duplicar, eliminar. La estrella la marca como favorita.
+
+= Escribir =
+
+- El disquete guarda ({{save}}). Un asterisco junto al título indica cambios sin guardar.
+- El ojo alterna la vista previa. Allí se pueden marcar las casillas.
+- Clic derecho en el texto: títulos, negrita, cursiva, listas, sangría, fecha, cálculo.
+- Menú ⋮: deshacer, rehacer, buscar, ID y enlaces, favorito, renombrar, complementos, cifrado, copias de seguridad, ajustes, ayuda.
+
+= Sintaxis =
+
+```
+= Título =         == Subtítulo ==      (también # Título)
+**negrita**  //cursiva//  __subrayado__  --tachado--
+- lista            + lista numerada
+- [ ] pendiente    - [x] hecho
+% comentario
+#etiqueta
+[[nombre-de-nota|id20261128x120000]]
+![leyenda](imagen.png)
+```
+
+Un bloque de código va entre tres acentos graves.
+
+= Zettelkasten =
+
+- Un **ID** identifica una nota, aunque se renombre. Menú ⋮, "Insertar un ID" ({{insert_id}}).
+- Menú ⋮, "Insertar un enlace" ({{insert_link}}). El enlace apunta al ID de la nota elegida.
+- Seguir un enlace: clic en la vista previa o clic derecho en el texto. Mantener pulsado en la vista previa ofrece una pestaña nueva.
+- El icono de árbol muestra las notas que enlazan a esta.
+- Tras renombrar notas, "Reparar enlaces" actualiza los nombres.
+
+= Cálculo =
+
+Selecciona y haz clic derecho, "Evaluar": ``34-12=`` (calculadora), ``(+ 1 2 3)`` (Lisp), ``34 12 -`` (polaca inversa).
+
+= Pestañas =
+
+En la parte inferior de la ventana, 10 como máximo. Arrastra para reordenar, clic derecho para cerrar las demás, + para abrir otra nota.
+
+= Búsqueda =
+
+Por nombre, contenido o ``#etiqueta``, y además las notas sin ID, en este repositorio o en todos. La estrella limita a los favoritos.
+
+= Complementos =
+
+Archivos ``.js`` en la subcarpeta ``plugins/`` del repositorio. Menú ⋮, "Complementos" los muestra ({{plugins}}). En los ajustes se pueden compartir los de un repositorio con todos los demás.
+
+= Copias de seguridad y cifrado =
+
+- "Crear una copia de seguridad" copia la nota guardada en la subcarpeta ``backups/``.
+- El cifrado es compatible con QOwnNotes. Una contraseña perdida no se puede recuperar.
+
+= Atajos =
+
+- Guardar: {{save}}
+- Buscar: {{search}}
+- Complementos: {{plugins}}
+- Cerrar la pestaña: {{close_tab}}
+- Pestaña siguiente: {{next_tab}}
+- Pestaña anterior: {{previous_tab}}
+
+Se cambian en Ajustes, "Atajos de teclado".

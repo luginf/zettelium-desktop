@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -199,7 +196,7 @@ private fun EditorThemeList(
                 Icon(Icons.Filled.Add, contentDescription = tr("scheme.newDesc"))
             }
         }
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        ScrollList(Modifier.fillMaxSize()) {
             items(allSchemes.entries.toList(), key = { it.key }) { (name, colors) ->
                 EditorThemeRow(
                     name = name,
@@ -316,9 +313,7 @@ private fun EditorThemeEditor(
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(tr("scheme.tabDark")) })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(tr("scheme.tabLight")) })
         }
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
-        ) {
+        ScrollColumn(Modifier.weight(1f), Modifier.padding(vertical = 4.dp)) {
             COLOR_LABEL_KEYS.forEachIndexed { i, labelKey ->
                 val value = if (selectedTab == 0) darkFields[i] else lightFields[i]
                 ColorField(

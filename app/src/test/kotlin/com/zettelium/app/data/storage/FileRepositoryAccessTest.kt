@@ -149,4 +149,14 @@ class FileRepositoryAccessTest {
     fun `ensureExtension appends the first configured extension when missing`() {
         assertEquals("a.txt", FileRepositoryAccess.ensureExtension("a", listOf("txt", "md")))
     }
+
+    @Test
+    fun `freeNoteName bumps the trailing number past existing notes`() {
+        val dir = java.nio.file.Files.createTempDirectory("derived").toFile()
+        assertEquals("a.b01", FileRepositoryAccess.freeNoteName(dir, "a.b01", listOf("txt")))
+        java.io.File(dir, "a.b01.txt").writeText("")
+        java.io.File(dir, "a.b02.txt").writeText("")
+        assertEquals("a.b03", FileRepositoryAccess.freeNoteName(dir, "a.b01", listOf("txt")))
+        assertEquals("a.b", FileRepositoryAccess.baseName("a.b.txt"))
+    }
 }

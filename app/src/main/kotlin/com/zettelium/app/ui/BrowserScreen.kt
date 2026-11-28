@@ -1,5 +1,7 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,20 +22,21 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -43,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.zettelium.app.data.storage.FileRepositoryAccess
@@ -91,7 +93,6 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
 
     val coroutineScope = rememberCoroutineScope()
     var children by remember { mutableStateOf(emptyList<FileRepositoryAccess.ChildEntry>()) }
-    var newNoteName by remember { mutableStateOf("") }
     var showNewNoteDialog by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var menuTargetPath by remember { mutableStateOf<String?>(null) }
@@ -100,7 +101,8 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
     var deleteTarget by remember { mutableStateOf<File?>(null) }
     var moveTarget by remember { mutableStateOf<File?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showOptionsDialog by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
+    var showRepoRename by remember { mutableStateOf(false) }
     var showOptionsColorPicker by remember { mutableStateOf(false) }
     var showOptionsRemoveConfirm by remember { mutableStateOf(false) }
     var isRepairingLinks by remember { mutableStateOf(false) }
@@ -113,9 +115,23 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
         refresh()
     }
 
+    fun repairLinks() {
+        isRepairingLinks = true
+        statusMessage = tr("browser.optionsRepairing")
+        coroutineScope.launch {
+            val repaired = withContext(Dispatchers.IO) {
+                state.ensureIndexed(repo)
+                LinkRepair.repairAllLinks(repo, state.indexer, state.config.idPattern)
+            }
+            isRepairingLinks = false
+            statusMessage = tr("browser.repairLinksDone", repaired)
+            refresh()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
+            TipIconButton(tr("browser.back"), onClick = {
                 if (screen.relativeDir.isEmpty()) {
                     state.screen = Screen.RepositoryList
                 } else {
@@ -132,7 +148,7 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
                 modifier = Modifier.weight(1f),
             )
             Box {
-                IconButton(onClick = { showSortMenu = true }) {
+                TipIconButton(tr("browser.sort"), onClick = { showSortMenu = true }) {
                     Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = tr("browser.sort"))
                 }
                 DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
@@ -171,19 +187,64 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
                     )
                 }
             }
-            IconButton(onClick = { newNoteName = ""; showNewNoteDialog = true }) {
+            TipIconButton(tr("browser.newNote"), onClick = { showNewNoteDialog = true }) {
                 Icon(Icons.Filled.NoteAdd, contentDescription = tr("browser.newNote"))
             }
-            IconButton(onClick = { state.screen = Screen.Search(repo.id) }) {
+            TipIconButton(tr("browser.search"), onClick = { state.screen = Screen.Search(repo.id) }) {
                 Icon(Icons.Filled.Search, contentDescription = tr("browser.search"))
             }
-            // Bouton "options du dépôt" (round 5 fidélité — regroupe renommer/réparer les
-            // liens/inclure l'extension dans les liens, comme le dialogue `RepositoryOptionsDialog`
-            // d'Android, plutôt qu'une icône clé à molette isolée).
-            IconButton(onClick = { showOptionsDialog = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = tr("browser.optionsDesc"))
+            Box {
+                TipIconButton(tr("browser.optionsDesc"), onClick = { showOptionsMenu = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = tr("browser.optionsDesc"))
+                }
+                DropdownMenu(expanded = showOptionsMenu, onDismissRequest = { showOptionsMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tr("browser.optionsRename")) },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; showRepoRename = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr(if (isRepairingLinks) "browser.optionsRepairing" else "browser.optionsRepairLinks")) },
+                        leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
+                        enabled = !isRepairingLinks,
+                        onClick = { showOptionsMenu = false; repairLinks() },
+                    )
+                    // Le menu reste ouvert : la case montre le nouvel état.
+                    DropdownMenuItem(
+                        text = { Text(tr("browser.optionsIncludeExtension")) },
+                        leadingIcon = {
+                            Icon(
+                                if (repo.includeExtensionInLinks) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = { state.setIncludeExtensionInLinks(repo.id, !repo.includeExtensionInLinks) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("repo.colorDesc")) },
+                        leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; showOptionsColorPicker = true },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(tr("editor.settings")) },
+                        leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; state.openSettings(screen) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("help.title")) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; state.openHelp(screen) },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(tr("repo.remove")) },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; showOptionsRemoveConfirm = true },
+                    )
+                }
             }
-            IconButton(onClick = { refresh() }) {
+            TipIconButton(tr("browser.refresh"), onClick = { refresh() }) {
                 Icon(Icons.Filled.Refresh, contentDescription = tr("browser.refresh"))
             }
         }
@@ -238,14 +299,14 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                     if (!child.isDirectory) {
                         val childRel = FileRepositoryAccess.relativePath(root, child.file)
                         val favorite = NoteFavoritesStore.isFavorite(state.config.favorites, repo.id, childRel)
-                        IconButton(onClick = { state.toggleFavorite(repo.id, childRel) }) {
+                        TipIconButton(tr(if (favorite) "browser.unfavorite" else "browser.favorite"), onClick = { state.toggleFavorite(repo.id, childRel) }) {
                             Icon(
                                 if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                                 contentDescription = tr(if (favorite) "browser.unfavorite" else "browser.favorite"),
                             )
                         }
                         Box {
-                            IconButton(onClick = { menuTargetPath = child.file.absolutePath }) {
+                            TipIconButton(tr("browser.moreActions"), onClick = { menuTargetPath = child.file.absolutePath }) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = tr("browser.moreActions"))
                             }
                             DropdownMenu(
@@ -295,40 +356,22 @@ ListScrollbar(listState)
     }
 
     if (showNewNoteDialog) {
-        val createNote = {
-            val name = FileRepositoryAccess.ensureExtension(newNoteName.trim(), state.config.noteExtensions)
-            val file = File(currentDir, name)
-            if (newNoteName.isNotBlank() && !file.exists()) {
-                FileRepositoryAccess.writeNote(file, "")
+        NewNoteDialog(
+            initial = TextFieldValue(""),
+            onCreate = { typed ->
+                val name = FileRepositoryAccess.ensureExtension(typed, state.config.noteExtensions)
+                val file = File(currentDir, name)
                 showNewNoteDialog = false
-                refresh()
-                state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(root, file))
-            } else if (newNoteName.isNotBlank()) {
-                statusMessage = tr("browser.duplicateExists", name)
-                showNewNoteDialog = false
-            }
-        }
-        Dialog(onDismissRequest = { showNewNoteDialog = false }) {
-            Card(modifier = Modifier.widthIn(min = 280.dp)) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(tr("browser.newNote"), style = MaterialTheme.typography.titleMedium)
-                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                    OutlinedTextField(
-                        value = newNoteName,
-                        onValueChange = { newNoteName = it },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { createNote() }),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus),
-                    )
-                    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
-                    Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showNewNoteDialog = false }) { Text(tr("editor.cancel")) }
-                        TextButton(enabled = newNoteName.isNotBlank(), onClick = { createNote() }) { Text(tr("browser.create")) }
-                    }
+                if (!file.exists()) {
+                    FileRepositoryAccess.writeNote(file, "")
+                    refresh()
+                    state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(root, file))
+                } else {
+                    statusMessage = tr("browser.duplicateExists", name)
                 }
-            }
-        }
+            },
+            onDismiss = { showNewNoteDialog = false },
+        )
     }
 
     renameTarget?.let { target ->
@@ -347,7 +390,11 @@ ListScrollbar(listState)
                         TextButton(onClick = { renameTarget = null }) { Text(tr("editor.cancel")) }
                         TextButton(onClick = {
                             val oldRelPath = FileRepositoryAccess.relativePath(root, target)
-                            val renamed = FileRepositoryAccess.renameNote(target, renameText, state.config.noteExtensions)
+                            val typed = renameText.trim()
+                            val keepsExtension = typed.isEmpty() || target.extension.isEmpty() ||
+                                state.config.noteExtensions.any { typed.endsWith(".$it", ignoreCase = true) }
+                            val renamed = if (keepsExtension) FileRepositoryAccess.renameNote(target, typed, state.config.noteExtensions)
+                                else FileRepositoryAccess.renameNote(target, "$typed.${target.extension}", listOf(target.extension))
                             if (renamed != null) {
                                 state.onNoteRenamed(repo, oldRelPath, renamed)
                                 refresh()
@@ -411,34 +458,11 @@ ListScrollbar(listState)
         )
     }
 
-    if (showOptionsDialog) {
-        RepositoryOptionsDialog(
-            repositoryName = repo.displayName,
-            includeExtensionInLinks = repo.includeExtensionInLinks,
-            isRepairingLinks = isRepairingLinks,
-            onRename = { state.renameRepository(repo.id, it) },
-            onToggleIncludeExtension = { state.setIncludeExtensionInLinks(repo.id, it) },
-            onRepairLinks = {
-                isRepairingLinks = true
-                coroutineScope.launch {
-                    val repaired = withContext(Dispatchers.IO) {
-                        state.ensureIndexed(repo)
-                        LinkRepair.repairAllLinks(repo, state.indexer, state.config.idPattern)
-                    }
-                    isRepairingLinks = false
-                    statusMessage = tr("browser.repairLinksDone", repaired)
-                    refresh()
-                }
-            },
-            onPickColor = {
-                showOptionsDialog = false
-                showOptionsColorPicker = true
-            },
-            onRequestRemove = {
-                showOptionsDialog = false
-                showOptionsRemoveConfirm = true
-            },
-            onDismiss = { showOptionsDialog = false },
+    if (showRepoRename) {
+        RenameRepositoryDialog(
+            currentName = repo.displayName,
+            onRename = { state.renameRepository(repo.id, it); showRepoRename = false },
+            onDismiss = { showRepoRename = false },
         )
     }
 
@@ -473,114 +497,26 @@ ListScrollbar(listState)
     }
 }
 
-/**
- * Options du dépôt (round 5 fidélité vs Android — porte `RepositoryOptionsDialog` d'Android,
- * `BrowserScreen.kt`) : renommer, réparer les liens Zettelkasten, et choisir si les liens
- * `[[cible|zkId]]` gardent l'extension de fichier. Regroupe ce qui était éparpillé côté
- * desktop (renommer seulement depuis `RepositoryPickerScreen`, réparer les liens comme icône
- * séparée, l'extension sans aucune UI) en un seul point d'entrée, comme Android.
- */
 @Composable
-private fun RepositoryOptionsDialog(
-    repositoryName: String,
-    includeExtensionInLinks: Boolean,
-    isRepairingLinks: Boolean,
-    onRename: (String) -> Unit,
-    onToggleIncludeExtension: (Boolean) -> Unit,
-    onRepairLinks: () -> Unit,
-    onPickColor: () -> Unit,
-    onRequestRemove: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var nameInput by remember(repositoryName) { mutableStateOf(repositoryName) }
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 320.dp)) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(tr("browser.optionsTitle"), style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
-
-                Text(tr("browser.optionsRepoName"), style = MaterialTheme.typography.labelLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { onRename(nameInput) }) {
-                        Icon(Icons.Filled.Save, contentDescription = tr("browser.optionsRenameDesc"))
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isRepairingLinks, onClick = onRepairLinks)
-                        .padding(vertical = 8.dp),
-                ) {
-                    if (isRepairingLinks) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Filled.Build, contentDescription = null)
-                    }
-                    Text(
-                        tr(if (isRepairingLinks) "browser.optionsRepairing" else "browser.optionsRepairLinks"),
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tr("browser.optionsIncludeExtension"))
-                        Text(
-                            tr("browser.optionsIncludeExtensionDesc"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = includeExtensionInLinks, onCheckedChange = onToggleIncludeExtension)
-                }
-
-                // "Couleur du dépôt"/"Retirer le dépôt" — round "inventaire d'UI comparable",
-                // demande explicite de l'utilisateur : unifié avec Android/web, jusqu'ici
-                // accessibles seulement depuis l'écran liste des dépôts.
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onPickColor).padding(vertical = 8.dp),
-                ) {
-                    Icon(Icons.Filled.Palette, contentDescription = null)
-                    Text(tr("repo.colorDesc"), modifier = Modifier.padding(start = 12.dp))
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onRequestRemove).padding(vertical = 8.dp),
-                ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null)
-                    Text(tr("repo.remove"), modifier = Modifier.padding(start = 12.dp))
-                }
-
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr("common.close"))
-                    }
-                }
-            }
-        }
-    }
+private fun RenameRepositoryDialog(currentName: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(currentName) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("browser.optionsRename")) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(tr("browser.optionsRepoName")) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (name.isNotBlank()) onRename(name) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onRename(name) }) { Text(tr("common.ok")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("editor.cancel")) } },
+    )
 }

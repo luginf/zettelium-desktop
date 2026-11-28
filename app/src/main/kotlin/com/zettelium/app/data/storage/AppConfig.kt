@@ -72,6 +72,10 @@ data class AppConfigState(
     val lastOpenedRepositoryId: String? = null,
     val lastOpenedPath: String? = null,
     val lastOpenedLine: Int = 0,
+    /** Au lancement : `"last_note"`, `"last_repo"` ou `"home"`. */
+    val startupMode: String = "last_note",
+    /** Dernier dépôt affiché (navigateur ou note). */
+    val lastRepositoryId: String? = null,
     /** Onglets de notes ouverts, un par entrée `idDépôt\tchemin` (l'actif = la note ouverte à l'écran). */
     val openTabs: List<String> = emptyList(),
     /** Recherche (nom/contenu/tag) sensible à la casse ET aux accents si `true` — par défaut
@@ -117,6 +121,8 @@ object AppConfig {
     private const val KEY_LAST_OPENED_PATH = "last_opened_path"
     private const val KEY_LAST_OPENED_LINE = "last_opened_line"
     private const val KEY_OPEN_TABS = "open_tabs"
+    private const val KEY_STARTUP_MODE = "startup_mode"
+    private const val KEY_LAST_REPO = "last_repository_id"
     private const val KEY_DISABLED_PLUGINS = "disabled_plugins"
     private const val KEY_PLUGIN_ORDER = "plugin_order"
     private const val KEY_PLUGIN_COLORS = "plugin_colors"
@@ -152,8 +158,12 @@ object AppConfig {
             noteExtensions = map[KEY_EXTENSIONS]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: AppConfigState().noteExtensions,
             allExtensions = map[KEY_ALL_EXTENSIONS]?.toBooleanStrictOrNull() ?: false,
-            idPattern = map[KEY_ID_PATTERN]?.ifBlank { null } ?: AppConfigState().idPattern,
-            idGenerationFormat = map[KEY_ID_FORMAT]?.ifBlank { null } ?: AppConfigState().idGenerationFormat,
+            idPattern = if (hasOldIdDefaults(map)) AppConfigState().idPattern
+                else map[KEY_ID_PATTERN]?.ifBlank { null } ?: AppConfigState().idPattern,
+            idGenerationFormat = if (hasOldIdDefaults(map)) AppConfigState().idGenerationFormat
+                else map[KEY_ID_FORMAT]?.ifBlank { null } ?: AppConfigState().idGenerationFormat,
+            startupMode = map[KEY_STARTUP_MODE]?.ifBlank { null } ?: "last_note",
+            lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
             noteSortFavoritesFirst = map[KEY_SORT_FAVORITES_FIRST]?.toBooleanStrictOrNull() ?: false,
             editorColorScheme = map[KEY_EDITOR_COLOR_SCHEME]?.ifBlank { null } ?: AppConfigState().editorColorScheme,
@@ -187,6 +197,10 @@ object AppConfig {
         )
     }
 
+    /** Anciennes valeurs par défaut jamais modifiées : remplacées par les nouvelles. */
+    private fun hasOldIdDefaults(map: Map<String, String>) =
+        map[KEY_ID_PATTERN] == "\\d{14}" && (map[KEY_ID_FORMAT] ?: "%Y%M%D%h%m%s") == "%Y%M%D%h%m%s"
+
     fun save(state: AppConfigState, dir: File = configDir()) {
         dir.mkdirs()
         val map = linkedMapOf(
@@ -216,6 +230,8 @@ object AppConfig {
             KEY_LAST_OPENED_PATH to state.lastOpenedPath.orEmpty(),
             KEY_LAST_OPENED_LINE to state.lastOpenedLine.toString(),
             KEY_OPEN_TABS to state.openTabs.joinToString("\n"),
+            KEY_STARTUP_MODE to state.startupMode,
+            KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to state.searchAccentSensitive.toString(),
             KEY_SHORTCUTS to state.shortcuts.entries.joinToString("\n") { it.key + "\t" + it.value },
             KEY_PREVIEW_FONT to state.previewFont,

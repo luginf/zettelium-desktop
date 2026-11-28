@@ -33,6 +33,13 @@ tasks.register<Sync>("windowsLibs") {
     into(layout.buildDirectory.dir("windows/Zettelium/app"))
 }
 
+// Jars de l'AppImage (voir build-appimage.sh).
+tasks.register<Sync>("linuxLibs") {
+    from(configurations.runtimeClasspath)
+    from(tasks.named("jar"))
+    into(layout.buildDirectory.dir("appimage/libs"))
+}
+
 dependencies {
     windowsRuntime(compose.desktop.windows_x64)
     implementation(compose.desktop.currentOs)
@@ -67,16 +74,7 @@ compose.desktop {
         // chaude/longue pour justifier C2. Contrepartie assumée : un peu moins de débit sur un
         // calcul CPU intensif prolongé (`MathExprEval`, réparation de liens sur un très gros
         // dépôt) — à retirer si ça se ressent négativement à l'usage, pas seulement au lancement.
-        //
-        // Investigation en cours (CLAUDE.md, round 7 et suivants) : `-XX:+AutoCreateSharedArchive`
-        // (Class Data Sharing) et `-XX:StartFlightRecording` (JFR) essayés puis retirés, tous
-        // deux confirmés inopérants sur le runtime jlink allégé de ce module (respectivement
-        // absence d'archive CDS de base, absence du module `jdk.jfr`) — jamais laissés dans une
-        // build livrée à l'utilisateur. Une hypothèse "artefact de cache disque" (~1s hors cache
-        // froid) s'est révélée FAUSSE à son tour : l'utilisateur mesure ~5s de façon stable,
-        // chaud ou froid — round 7ter à corriger. TEMPORAIRE : `-Xlog:startuptime` réactivé pour
-        // ce nouveau diagnostic (voir points de mesure dans `Main.kt`), à retirer une fois lu.
-        jvmArgs("-XX:TieredStopAtLevel=1", "-Xlog:startuptime")
+        jvmArgs("-XX:TieredStopAtLevel=1")
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)

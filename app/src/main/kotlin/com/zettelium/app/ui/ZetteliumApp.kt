@@ -1,5 +1,6 @@
 package com.zettelium.app.ui
 
+import com.zettelium.app.i18n.tr
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -34,14 +35,23 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
             is Screen.RepositoryList -> "Zettelium"
             is Screen.Browser -> {
                 val repo = state.repositoryById(screen.repositoryId)
-                "Zettelium — ${repo?.displayName ?: "?"}${if (screen.relativeDir.isNotEmpty()) "/${screen.relativeDir}" else ""}"
+                "Zettelium - ${repo?.displayName ?: "?"}${if (screen.relativeDir.isNotEmpty()) "/${screen.relativeDir}" else ""}"
             }
-            is Screen.Editor -> "Zettelium — ${screen.relativePath}"
-            is Screen.Search -> "Zettelium — recherche"
-            is Screen.Settings -> "Zettelium — réglages"
-            is Screen.EditorThemes -> "Zettelium — thèmes de l'éditeur"
+            is Screen.Editor -> "Zettelium - ${screen.relativePath}"
+            is Screen.Search -> "Zettelium - ${tr("search.title")}"
+            is Screen.Settings -> "Zettelium - ${tr("settings.title")}"
+            is Screen.EditorThemes -> "Zettelium - ${tr("scheme.listTitle")}"
+            is Screen.Help -> "Zettelium - ${tr("help.title")}"
         }
         onTitleChange(title)
+    }
+
+    LaunchedEffect(state.screen) {
+        when (val screen = state.screen) {
+            is Screen.Browser -> state.rememberRepository(screen.repositoryId)
+            is Screen.Editor -> state.rememberRepository(screen.repositoryId)
+            else -> {}
+        }
     }
 
     when (val screen = state.screen) {
@@ -61,6 +71,7 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
         is Screen.Search -> SearchScreen(state, screen)
         is Screen.Settings -> SettingsScreen(state)
         is Screen.EditorThemes -> EditorThemesScreen(state)
+        is Screen.Help -> HelpScreen(state)
     }
 }
 

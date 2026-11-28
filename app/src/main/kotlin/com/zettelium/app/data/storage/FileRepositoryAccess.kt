@@ -146,6 +146,22 @@ object FileRepositoryAccess {
             .sortedBy { it.name.lowercase() }
     }
 
+    /** [name] sans son extension de fichier. */
+    fun baseName(name: String): String = name.substringBeforeLast('.').ifEmpty { name }
+
+    /** Premier nom libre à partir de [name], en incrémentant son numéro final (x01, x02...). */
+    fun freeNoteName(dir: File, name: String, extensions: List<String>): String {
+        val digits = name.takeLastWhile { it.isDigit() }
+        if (digits.isEmpty() || digits.length > 9) return name
+        val stem = name.dropLast(digits.length)
+        var number = digits.toInt()
+        var candidate = name
+        while (File(dir, ensureExtension(candidate, extensions)).exists()) {
+            candidate = stem + (++number).toString().padStart(digits.length, '0')
+        }
+        return candidate
+    }
+
     /** Ajoute la première extension reconnue si [name] n'en porte déjà aucune de la liste —
      *  même logique qu'Android (`createNoteFile`/`renameNoteFile`, round 21) : la PREMIÈRE
      *  extension configurée, jamais `.txt` codé en dur. Partagée par la création (`BrowserScreen`)

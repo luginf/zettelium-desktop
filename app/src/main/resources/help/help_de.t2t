@@ -1,0 +1,72 @@
+= Grundprinzip =
+
+Ein **Repository** ist ein Ordner auf deinem Datenträger. Jede **Notiz** ist eine Textdatei: Zettelium hat keine Datenbank, deine Dateien bleiben überall lesbar.
+
+= Repositorys und Notizen =
+
+- Startseite: "Repository hinzufügen" wählt einen Ordner. Das Entfernen aus der Liste löscht keine Datei.
+- In einem Repository: sortieren, neue Notiz, suchen, aktualisieren.
+- Menü ⋮ des Repositorys: umbenennen, Links reparieren, Endung in Links, Farbe, Einstellungen, Hilfe, entfernen.
+- Menü ⋮ einer Notiz in der Liste: umbenennen, verschieben, duplizieren, löschen. Der Stern markiert sie als Favorit.
+
+= Schreiben =
+
+- Die Diskette speichert ({{save}}). Ein Sternchen am Titel zeigt ungespeicherte Änderungen an.
+- Das Auge schaltet die Vorschau um. Dort lassen sich Kontrollkästchen anklicken.
+- Rechtsklick in den Text: Überschriften, fett, kursiv, Listen, Einrückung, Datum, Berechnung.
+- Menü ⋮: rückgängig, wiederholen, suchen, IDs und Links, Favorit, umbenennen, Plugins, Verschlüsselung, Sicherungen, Einstellungen, Hilfe.
+
+= Syntax =
+
+```
+= Titel =          == Untertitel ==     (auch # Titel)
+**fett**  //kursiv//  __unterstrichen__  --durchgestrichen--
+- Liste            + nummerierte Liste
+- [ ] offen        - [x] erledigt
+% Kommentar
+#tag
+[[name-der-notiz|id20261128x120000]]
+![Bildtext](bild.png)
+```
+
+Ein Codeblock steht zwischen drei Backticks.
+
+= Zettelkasten =
+
+- Eine **ID** kennzeichnet eine Notiz auch nach dem Umbenennen. Menü ⋮, "ID einfügen" ({{insert_id}}).
+- Menü ⋮, "Link einfügen" ({{insert_link}}). Der Link zeigt auf die ID der gewählten Notiz.
+- Einem Link folgen: Klick in der Vorschau oder Rechtsklick im Text. Langes Drücken in der Vorschau bietet einen neuen Tab an.
+- Das Baumsymbol zeigt die Notizen, die auf diese verweisen.
+- Nach dem Umbenennen bringt "Links reparieren" die Namen auf den neuesten Stand.
+
+= Rechnen =
+
+Markieren, dann Rechtsklick, "Auswerten": ``34-12=`` (Taschenrechner), ``(+ 1 2 3)`` (Lisp), ``34 12 -`` (umgekehrte polnische Notation).
+
+= Tabs =
+
+Unten im Fenster, höchstens 10. Zum Umordnen ziehen, Rechtsklick schließt die anderen, + öffnet eine weitere Notiz.
+
+= Suche =
+
+Nach Name, Inhalt oder ``#tag``, außerdem Notizen ohne ID, in diesem Repository oder in allen. Der Stern beschränkt auf Favoriten.
+
+= Plugins =
+
+``.js``-Dateien im Unterordner ``plugins/`` des Repositorys. Menü ⋮, "Plugins" listet sie auf ({{plugins}}). In den Einstellungen lassen sich die Plugins eines Repositorys mit allen anderen teilen.
+
+= Sicherungen und Verschlüsselung =
+
+- "Sicherung erstellen" kopiert die gespeicherte Notiz in den Unterordner ``backups/``.
+- Die Verschlüsselung ist mit QOwnNotes kompatibel. Ein verlorenes Passwort lässt sich nicht wiederherstellen.
+
+= Tastenkürzel =
+
+- Speichern: {{save}}
+- Suchen: {{search}}
+- Plugins: {{plugins}}
+- Tab schließen: {{close_tab}}
+- Nächster Tab: {{next_tab}}
+- Vorheriger Tab: {{previous_tab}}
+
+Ändern unter Einstellungen, "Tastenkürzel".

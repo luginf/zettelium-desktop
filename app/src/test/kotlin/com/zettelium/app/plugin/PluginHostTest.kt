@@ -111,7 +111,7 @@ class PluginHostTest {
     }
 
     private fun examplePlugin(): String {
-        val file = File("../../zettelium-plugins/examples/barcodes.js")
+        val file = File("../../zettelium-plugins/plugins/barcodes.js")
         assumeTrue(file.exists())
         return file.readText()
     }
@@ -234,9 +234,27 @@ class PluginHostTest {
 
     @Test
     fun `abc-music example renders an html page`() {
-        val file = File("../../zettelium-plugins/examples/abc-music.js")
+        val file = File("../../zettelium-plugins/plugins/abc-music.js")
         assumeTrue(file.exists())
         val outcome = PluginHost.runAction(file.readText(), "X:1\nT:Test\nK:C\nCDEF|", 0, "", "", "en")
         assertTrue("got $outcome", outcome is PluginOutcome.Html)
+    }
+
+    private fun derivedNote(noteName: String): PluginOutcome? {
+        val file = File("../../zettelium-plugins/plugins/derived-note.js")
+        assumeTrue(file.exists())
+        return PluginHost.runAction(file.readText(), "", 0, noteName = noteName)
+    }
+
+    @Test
+    fun `derived note keeps the prefix and selects the last part`() {
+        assertEquals(PluginOutcome.NewNote("maison.bricolage.plomberie01", 17), derivedNote("maison.bricolage.plomberie"))
+        assertEquals(PluginOutcome.NewNote("plomberie01", 0), derivedNote("plomberie"))
+    }
+
+    @Test
+    fun `new note name cannot be a path`() {
+        assertNull(parsePluginOutput("N\n0\n../x"))
+        assertNull(parsePluginOutput("N\n0\na/b"))
     }
 }

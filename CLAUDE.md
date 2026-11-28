@@ -1193,7 +1193,7 @@ Demande : 3-4 s maximum (environ 10 s constatées), pouvoir noter sans attendre 
 - **Plus aucun parcours au lancement ni à l'ouverture** (`Main.kt`, `EditorScreen`, `BrowserScreen`). `ensureIndexedAsync` (hors thread d'interface, un parcours à la fois par dépôt) est appelé par la recherche, le suivi de lien, le choix de lien, les rétroliens et la réparation. Contrepartie assumée : la première recherche attend l'indexation (barre de progression), et le badge de rétroliens n'apparaît qu'après ouverture du panneau. Remplace la réindexation en arrière-plan au démarrage.
 - `Txt2TagsParser.title` : l'index n'analyse plus toute la syntaxe de chaque note (rétroliens sur 15 000 notes de test : plus de 99 s avant, environ 7 s après).
 - Mesures en écran virtuel (rendu logiciel, 15 000 notes) : fenêtre en environ 0,8 s avec cache, 1,9 s sans. Sur l'écran réel, sans notes : 3,8 s avec le lanceur natif, 1,3 s en Java direct, 0,75 s avec AppCDS. Indexation seule : environ 2,5 à 2,8 s pour 15 000 notes en cache chaud. Pas encore mesuré dans la session et sur la base réelles de l'utilisateur.
-- 327 tests JVM, tous verts. Les sondes `logPerf` et `-Xlog:startuptime` sont conservées.
+- 327 tests JVM, tous verts. Les sondes `logPerf` et `-Xlog:startuptime` ont été retirées le 2026-11-28 (démarrage jugé bon).
 - Tests graphiques : uniquement sous `xvfb-run`, jamais sur `:0`.
 - Archive périmée (reconstruction, mise à jour de Java) : le script la supprime, car Java ne remplace pas ce fichier en lecture seule (vérifié : sans cela le gain est perdu).
 
@@ -1215,3 +1215,38 @@ Demande : 3-4 s maximum (environ 10 s constatées), pouvoir noter sans attendre 
 - Pas de CDS : avec `AutoCreateSharedArchive` la fenêtre n'apparaissait pas sous Wine.
 - Vérifié sous Wine seulement : lancement, dépôt `C:\notes`, saisie, enregistrement (CRLF conservés ; les nouvelles lignes saisies seraient en LF seul, non vérifié), greffons. Wine exige `-Djava.security.properties` avec SunMSCAPI en tête (plantage de `NetworkInterface`) et `skiko.renderApi=SOFTWARE`, pour le test uniquement.
 - **Jamais essayé sur un vrai Windows** (AltGr, rendu GPU, SmartScreen).
+
+## Info-bulles, menu du dépôt, note dérivée (2026-11-28)
+
+- `ui/TipIconButton.kt` (`Tip`, `TipIconButton`, 1,5 s) : icônes du navigateur, de l'éditeur et de la barre d'onglets. Pas sur l'accueil, la recherche ni les réglages.
+- Le "⋮" du dépôt est un menu déroulant (le dialogue "Options du dépôt" est supprimé ; renommer ouvre un petit dialogue).
+- Greffon "Créer une note dérivée" : 6e paramètre `noteName` et résultat `newNote`, voir `../zettelium-plugins/CLAUDE.md`. Dialogue partagé `ui/NewNoteDialog.kt`.
+- Vérifié sous Xvfb : greffon (proposition, sélection, création), info-bulles (navigateur, éditeur), menu (extension, renommer). Pas essayé : info-bulles des onglets ; réparer, couleur, retirer depuis le menu.
+
+## Thème sombre, ascenseurs (2026-11-28)
+
+- `ZetteliumTheme` pose une `Surface` (fond et couleur de texte), le style des ascenseurs (épais et visibles) et le menu contextuel assorti. Sans la `Surface`, l'interface restait blanche en sombre.
+- Toute nouvelle liste défilante : `ScrollList` / `ScrollColumn` (`ui/Scrollbars.kt`), jamais `LazyColumn`/`verticalScroll` nus. La barre d'onglets a un ascenseur horizontal quand elle déborde.
+- Greffons du dépôt de la famille : `../zettelium-plugins/plugins/` (ancien `examples/`).
+- Release : dépôt public, Windows = zip portable (`./build-windows.sh`), Linux = AppImage (à faire). Version pas encore décidée.
+
+## Thème unique, pages de réglages, démarrage, aide (2026-11-28)
+
+- Une seule palette colore toute l'application : `appColorScheme(resolvePalette(...), dark)` (`ui/ZetteliumTheme.kt`). Fixer tous les rôles de surface, sinon Material reprend ses mauves. `"material"` = palette "Zettelium". Toujours passer par `resolvePalette` (un thème personnalisé était auparavant ignoré par l'éditeur).
+- Réglages : page principale + sous-pages "Éditeur et aperçu" et "Raccourcis" (`SettingsPage`). Ouvrir par `state.openSettings(retour)`.
+- Démarrage : `startupMode` (`last_note`, `last_repo`, `home`), fonction pure `initialScreen`.
+- Aide : `resources/help/help_{fr,en}.t2t` rendue par `PreviewContent` ; `{{id}}` = raccourci en vigueur. À tenir à jour avec les menus.
+- Extension des nouvelles notes = première de `noteExtensions` (sélecteur dans Réglages). Renommer depuis la liste sans extension garde celle de la note.
+- Anciens défauts d'ID jamais modifiés (`\d{14}` + `%Y%M%D%h%m%s`) remplacés au chargement ; bouton "Valeur par défaut" sinon.
+
+## Langues (2026-11-28)
+
+- FR, EN, ES, DE dans les quatre portages. Ajouter une chaîne = l'ajouter dans les quatre (un test compare clés et paramètres). Aide : `help/help_{fr,en,es,de}.t2t`.
+- Glossaire ES / DE : dépôt = repositorio / Repository ; greffon = complemento / Plugin ; lien entrant = enlace entrante / Backlink ; étiquette = etiqueta / Tag ; sauvegarde = copia de seguridad / Sicherung ; aperçu = vista previa / Vorschau ; réglages = ajustes / Einstellungen ; onglet = pestaña / Tab.
+- README en anglais (`README.md`), version française dans `README.fr.md`.
+
+## Release v1.0.0 (2026-11-29)
+
+- `./build-appimage.sh` : AppImage avec JRE Temurin 21 (glibc >= 2.17), infos de mise à jour zsync ; icône `linux/zettelium-desktop.svg` (reprise d'Android). Publier le `.zsync` avec l'AppImage, release non « prerelease ».
+- `./build-windows.sh` : zip portable, revérifié sous Wine (lancement seulement).
+- Ajout du lien Zettelium Android dans les README.

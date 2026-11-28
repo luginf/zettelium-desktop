@@ -7,15 +7,17 @@ import java.io.File
 // de fichier.
 data class PluginEntry(val file: File, val displayName: String)
 
-// Enveloppe appelée avec (text, cursor, selection, choice) : normalise le retour de
+// Enveloppe appelée avec (text, cursor, selection, choice, lang, noteName) : normalise le retour de
 // Plugin.action en lignes lisibles par parsePluginOutput. Dupliquée côté Android/web.
 private const val RUN_SCRIPT = """
-(function (text, cursor, selection, choice, lang) {
-  var r = Plugin.action(text, cursor, selection, choice, lang);
+(function (text, cursor, selection, choice, lang, noteName) {
+  var r = Plugin.action(text, cursor, selection, choice, lang, noteName);
   var flat = function (s) { return String(s == null ? '' : s).replace(/[\r\n]+/g, ' '); };
   if (typeof r === 'string') return 'T\n' + r;
   if (r && typeof r === 'object') {
     if (typeof r.message === 'string') return 'M\n' + r.message;
+    var n = r.newNote;
+    if (n && typeof n.name === 'string') return 'N\n' + (n.selectStart | 0) + '\n' + flat(n.name);
     var d = r.display;
     if (d && d.kind === 'html' && typeof d.html === 'string') return 'H\n' + flat(d.title) + '\n' + d.html;
     if (d && d.modules && d.modules.length) {
@@ -61,11 +63,11 @@ object PluginHost {
     // null = erreur JS, Plugin/action absent, résultat inexploitable ou contexte non créé —
     // jamais d'exception propagée. selection = texte sélectionné ("" si aucun), choice = id
     // choisi parmi Plugin.choices ("" si le greffon n'en déclare pas), lang = langue de l'appli
-    // ("en"/"fr"), aussi transmise à action en 5e paramètre.
-    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en"): PluginOutcome? = try {
+    // ("en"/"fr"), 5e paramètre d'action ; noteName = nom de la note sans extension, 6e.
+    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = ""): PluginOutcome? = try {
         newContext().use { context ->
             context.eval("js", source)
-            val result = context.eval("js", RUN_SCRIPT).execute(text, cursor, selection, choice, lang)
+            val result = context.eval("js", RUN_SCRIPT).execute(text, cursor, selection, choice, lang, noteName)
             parsePluginOutput(if (result.isString) result.asString() else null)
         }
     } catch (e: Exception) {

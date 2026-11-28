@@ -1,5 +1,8 @@
 package com.zettelium.app.ui
 
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.LocalScrollbarStyle
+import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,12 +50,14 @@ fun EditorTabBar(state: ZetteliumAppState, active: EditorTab?, showNew: Boolean)
     val widths = remember { mutableStateMapOf<EditorTab, Int>() }
     var dragged by remember { mutableStateOf<EditorTab?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
             .height(34.dp)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .horizontalScroll(rememberScrollState()),
+            .horizontalScroll(scroll),
     ) {
         tabs.forEach { tab ->
             key(tab) {
@@ -102,7 +107,7 @@ fun EditorTabBar(state: ZetteliumAppState, active: EditorTab?, showNew: Boolean)
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 200.dp),
                             )
-                            Box(
+                            Tip(tr("editor.tabClose")) { Box(
                                 Modifier.size(28.dp).clickable {
                                     if (isActive) state.requestLeaveHook?.invoke { state.closeTab(tab) } ?: state.closeTab(tab)
                                     else state.closeTab(tab)
@@ -110,14 +115,14 @@ fun EditorTabBar(state: ZetteliumAppState, active: EditorTab?, showNew: Boolean)
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Filled.Close, contentDescription = tr("editor.tabClose"), modifier = Modifier.size(14.dp))
-                            }
+                            } }
                         }
                     }
                 }
             }
         }
         if (showNew && active != null) {
-            Box(
+            Tip(tr("editor.tabNew")) { Box(
                 Modifier.height(34.dp).size(width = 40.dp, height = 34.dp).clickable {
                     state.requestLeaveHook?.invoke { state.screen = Screen.Browser(active.repositoryId) }
                         ?: run { state.screen = Screen.Browser(active.repositoryId) }
@@ -125,8 +130,16 @@ fun EditorTabBar(state: ZetteliumAppState, active: EditorTab?, showNew: Boolean)
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Add, contentDescription = tr("editor.tabNew"), modifier = Modifier.size(18.dp))
-            }
+            } }
         }
+    }
+    if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+        HorizontalScrollbar(
+            rememberScrollbarAdapter(scroll),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+            style = LocalScrollbarStyle.current.copy(thickness = 6.dp),
+        )
+    }
     }
 }
 

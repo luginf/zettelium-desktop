@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -89,7 +88,7 @@ fun PluginRunDialog(
                 } else if (visible.isEmpty()) {
                     Text(tr("editor.pluginsAllDisabled"), modifier = Modifier.padding(top = 12.dp))
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp)) {
+                    ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp)) {
                         items(visible, key = { it.file.absolutePath }) { plugin ->
                             val enabled = plugin.file.name !in disabled
                             ListItem(

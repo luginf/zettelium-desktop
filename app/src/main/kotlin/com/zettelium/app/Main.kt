@@ -1,16 +1,14 @@
 package com.zettelium.app
 
+import com.zettelium.app.ui.resolvePalette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Row
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
@@ -26,22 +24,6 @@ import com.zettelium.app.ui.KeyChord
 import com.zettelium.app.ui.ZetteliumApp
 import com.zettelium.app.ui.ZetteliumAppState
 import com.zettelium.app.ui.ZetteliumTheme
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
-
-// TEMPORAIRE (diagnostic démarrage à froid round 2, à retirer une fois lu) : le round
-// précédent instrumentait jusqu'à "premier contenu composé" (~1s en cache chaud), mais
-// l'utilisateur mesure ~5s de façon stable, chaud ou froid — donc un coût supplémentaire
-// STABLE (pas lié au cache disque) se cache entre la composition et la fenêtre réellement
-// visible/peinte. Trois points supplémentaires : la première "frame" demandée par Compose
-// (`withFrameNanos`, plus proche du rendu réel que la composition), et l'évènement AWT
-// `windowOpened` (le système d'exploitation considère la fenêtre visible).
-private val appStartNanos = System.nanoTime()
-
-private fun logPerf(label: String) {
-    val elapsedMs = (System.nanoTime() - appStartNanos) / 1_000_000
-    System.err.println("[PERF] +${elapsedMs}ms $label")
-}
 
 private val MODIFIER_KEYS = setOf(
     Key.CtrlLeft, Key.CtrlRight, Key.AltLeft, Key.AltRight, Key.ShiftLeft, Key.ShiftRight, Key.MetaLeft, Key.MetaRight,
@@ -61,15 +43,12 @@ private fun KeyEvent.toChord() = KeyChord(key.keyCode, isCtrlPressed, isAltPress
  * `EditorScreen.requestLeave`, pour une expérience cohérente). Gap noté Phase 2, comblé
  * ici — round Phase 3-6.
  */
-fun main() {
-    logPerf("main() start")
-    application {
-    val appState = remember { ZetteliumAppState().also { logPerf("ZetteliumAppState prêt (config chargé)") } }
+fun main() = application {
+    val appState = remember { ZetteliumAppState() }
     var windowTitle by remember { mutableStateOf("Zettelium") }
     var showExitConfirm by remember { mutableStateOf(false) }
     // Vrai après un raccourci, jusqu'à la prochaine touche enfoncée.
     val typed = remember { BooleanArray(1) }
-    remember { logPerf("juste avant Window()") }
 
     Window(
         onCloseRequest = {
@@ -97,23 +76,13 @@ fun main() {
             handled
         },
     ) {
-        remember { logPerf("premier contenu de Window() composé") }
-        LaunchedEffect(Unit) {
-            withFrameNanos { logPerf("première frame demandée (withFrameNanos)") }
-        }
-        DisposableEffect(Unit) {
-            val listener = object : WindowAdapter() {
-                override fun windowOpened(e: WindowEvent) {
-                    logPerf("windowOpened (AWT, fenêtre visible côté système)")
-                }
-            }
-            window.addWindowListener(listener)
-            onDispose { window.removeWindowListener(listener) }
-        }
         // Bascule clair/sombre au niveau application (PLAN.md section 5, gap comblé round 3)
         // — `appState.config.themeMode` ("system"/"light"/"dark", réglable dans
         // `SettingsScreen`) remplace le `MaterialTheme { ... }` par défaut (toujours clair).
-        ZetteliumTheme(themeMode = appState.config.themeMode) {
+        ZetteliumTheme(
+            themeMode = appState.config.themeMode,
+            palette = resolvePalette(appState.config.editorColorScheme, appState.config.customEditorSchemes),
+        ) {
             ZetteliumApp(state = appState, onTitleChange = { windowTitle = it })
 
             if (showExitConfirm) {
@@ -140,6 +109,5 @@ fun main() {
                 )
             }
         }
-    }
     }
 }

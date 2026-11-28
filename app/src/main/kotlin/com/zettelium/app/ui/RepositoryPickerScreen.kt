@@ -1,5 +1,6 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -79,7 +79,10 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
                 IconButton(onClick = { state.screen = Screen.Search(null) }) {
                     Icon(Icons.Filled.Search, contentDescription = tr("repo.search"))
                 }
-                IconButton(onClick = { state.screen = Screen.Settings }) {
+                TipIconButton(tr("help.title"), onClick = { state.openHelp(Screen.RepositoryList) }) {
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = tr("help.title"))
+                }
+                TipIconButton(tr("repo.settings"), onClick = { state.openSettings(Screen.RepositoryList) }) {
                     Icon(Icons.Filled.Settings, contentDescription = tr("repo.settings"))
                 }
                 Spacer(Modifier.width(8.dp))
@@ -95,7 +98,7 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
         if (state.config.repositories.isEmpty()) {
             Text(tr("repo.empty"))
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            ScrollList(Modifier.fillMaxSize()) {
                 items(state.config.repositories.sortedBy { it.order }) { repo ->
                     // Couleur/retrait consolidés dans un menu "⋮" (round "inventaire d'UI
                     // comparable", demande explicite de l'utilisateur) — mécanisme unifié avec

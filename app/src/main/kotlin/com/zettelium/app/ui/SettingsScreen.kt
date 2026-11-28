@@ -1,5 +1,9 @@
 package com.zettelium.app.ui
 
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
+import com.zettelium.app.data.storage.AppConfigState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -48,15 +50,7 @@ import com.zettelium.app.parser.ZettelkastenLinks
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
-/**
- * Écran Réglages. Ordre des sections aligné sur Android round 23 (audit de fidélité round 4) :
- * Thème -> Éditeur -> Langue -> Fichiers -> Zettelkasten — Android regroupe mode clair/sombre
- * ET palette de couleurs de l'éditeur dans UNE SEULE section "Thème" (desktop les scindait
- * auparavant en deux sections distinctes) ; "Éditeur" y porte police/taille/marges/interligne
- * (desktop n'avait que la police avant ce round). "Tri des notes" n'a pas d'équivalent dans le
- * `SettingsScreen` Android (c'est un réglage du navigateur là-bas, round 3 de son CLAUDE.md) —
- * gardé en fin de liste ici plutôt que déplacé dans `BrowserScreen`, non demandé cette session.
- */
+/** Réglages : page principale, plus deux sous-pages (éditeur et aperçu, raccourcis). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(state: ZetteliumAppState) {
@@ -65,21 +59,73 @@ fun SettingsScreen(state: ZetteliumAppState) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
-                val back = state.settingsReturn
-                state.settingsReturn = Screen.RepositoryList
-                state.screen = back
+                if (state.settingsPage != SettingsPage.MAIN) {
+                    state.settingsPage = SettingsPage.MAIN
+                } else {
+                    val back = state.settingsReturn
+                    state.settingsReturn = Screen.RepositoryList
+                    state.screen = back
+                }
             }) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = tr("settings.back"))
             }
             Spacer(Modifier.width(8.dp))
-            Text(tr("settings.title"), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                tr(
+                    when (state.settingsPage) {
+                        SettingsPage.MAIN -> "settings.title"
+                        SettingsPage.EDITOR -> "settings.editorPage"
+                        SettingsPage.SHORTCUTS -> "settings.shortcutsSection"
+                    },
+                ),
+                style = MaterialTheme.typography.headlineSmall,
+            )
         }
 
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
+        // `key` : chaque page repart du haut.
+        key(state.settingsPage) {
+            ScrollColumn(Modifier.fillMaxSize(), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth()) {
+                    when (state.settingsPage) {
+                        SettingsPage.MAIN -> MainSettings(state)
+                        SettingsPage.EDITOR -> EditorSettings(state)
+                        SettingsPage.SHORTCUTS -> ShortcutSettings(state)
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainSettings(state: ZetteliumAppState) {
+    val config = state.config
+            SettingsLink(tr("settings.editorPage")) { state.settingsPage = SettingsPage.EDITOR }
+            SettingsLink(tr("settings.shortcutsSection")) { state.settingsPage = SettingsPage.SHORTCUTS }
+            Spacer(Modifier.height(16.dp))
+
+            // --- Démarrage ---
+            SectionTitle(tr("settings.startupSection"))
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val modes = listOf(
+                    "last_note" to tr("settings.startupNote"),
+                    "last_repo" to tr("settings.startupRepo"),
+                    "home" to tr("settings.startupHome"),
+                )
+                modes.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        selected = config.startupMode == key,
+                        onClick = { state.updateConfig { it.copy(startupMode = key) } },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    ) { Text(label) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
             // --- Thème (mode clair/sombre/système + palette de couleurs de l'éditeur) ---
-            SectionTitle(tr("settings.appThemeSection"))
+            SectionTitle(tr("settings.themeSection"))
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 val modes = listOf(
                     "system" to tr("settings.languageSystem"),
@@ -97,7 +143,7 @@ fun SettingsScreen(state: ZetteliumAppState) {
 
             var themeExpanded by remember { mutableStateOf(false) }
             val themeOptions = listOf("material" to tr("settings.themeMaterial")) +
-                (EDITOR_COLOR_SCHEMES.keys + config.customEditorSchemes.keys).distinct().map { it to it }
+                (EDITOR_COLOR_SCHEMES.keys + config.customEditorSchemes.keys).distinct().map { it to paletteLabel(it, config.customEditorSchemes) }
             ExposedDropdownMenuBox(
                 expanded = themeExpanded,
                 onExpandedChange = { themeExpanded = it },
@@ -134,8 +180,209 @@ fun SettingsScreen(state: ZetteliumAppState) {
                 modifier = Modifier.padding(top = 4.dp),
             ) { Text(tr("settings.editEditorThemes")) }
 
-            // --- Éditeur (police, taille, marges, interligne) ---
+            // --- Langue ---
             Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.languageSection"))
+            var languageExpanded by remember { mutableStateOf(false) }
+            val languages = listOf(
+                "system" to tr("settings.languageSystem"),
+                "fr" to tr("settings.languageFr"),
+                "en" to tr("settings.languageEn"),
+                "es" to tr("settings.languageEs"),
+                "de" to tr("settings.languageDe"),
+            )
+            ExposedDropdownMenuBox(
+                expanded = languageExpanded,
+                onExpandedChange = { languageExpanded = it },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = languages.firstOrNull { it.first == config.appLanguage }?.second ?: languages[0].second,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.language")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = languageExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
+                    languages.forEach { (key, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                languageExpanded = false
+                                state.updateConfig { it.copy(appLanguage = key) }
+                            },
+                        )
+                    }
+                }
+            }
+
+            // --- Fichiers ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.filesSection"))
+            var extensionsText by remember(config.noteExtensions) { mutableStateOf(config.noteExtensions.joinToString(", ")) }
+            OutlinedTextField(
+                value = extensionsText,
+                onValueChange = { text ->
+                    extensionsText = text
+                    val parsed = text.split(",", " ").map { it.trim().removePrefix(".") }.filter { it.isNotEmpty() }
+                    if (parsed.isNotEmpty()) state.updateConfig { it.copy(noteExtensions = parsed) }
+                },
+                label = { Text(tr("settings.extensions")) },
+                singleLine = true,
+                enabled = !config.allExtensions,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                tr("settings.extensionsHelp"),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            var defaultExtExpanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(
+                expanded = defaultExtExpanded,
+                onExpandedChange = { defaultExtExpanded = it },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                OutlinedTextField(
+                    value = "." + (config.noteExtensions.firstOrNull() ?: "txt"),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.defaultExtension")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = defaultExtExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = defaultExtExpanded, onDismissRequest = { defaultExtExpanded = false }) {
+                    (config.noteExtensions + listOf("txt", "md", "t2t")).distinct().forEach { ext ->
+                        DropdownMenuItem(
+                            text = { Text(".$ext") },
+                            onClick = {
+                                defaultExtExpanded = false
+                                // La première extension de la liste est celle des nouvelles notes.
+                                state.updateConfig { it.copy(noteExtensions = listOf(ext) + (it.noteExtensions - ext)) }
+                            },
+                        )
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.allExtensions,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(allExtensions = checked) } },
+                )
+                Text(tr("settings.allExtensions"))
+            }
+
+            // --- Recherche ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.searchSection"))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.searchAccentSensitive,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(searchAccentSensitive = checked) } },
+                )
+                Text(tr("settings.searchAccentSensitive"))
+            }
+            Text(
+                tr("settings.searchAccentSensitiveHelp"),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+
+            // --- Zettelkasten ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.zettelkastenSection"))
+            var idPatternText by remember(config.idPattern) { mutableStateOf(config.idPattern) }
+            OutlinedTextField(
+                value = idPatternText,
+                onValueChange = { text ->
+                    idPatternText = text
+                    state.updateConfig { it.copy(idPattern = text) }
+                },
+                label = { Text(tr("settings.idPattern")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(tr("settings.idPatternHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            if (config.idPattern != AppConfigState().idPattern) {
+                TextButton(onClick = { state.updateConfig { it.copy(idPattern = AppConfigState().idPattern) } }) {
+                    Text(tr("settings.idDefault", AppConfigState().idPattern))
+                }
+            }
+
+            var idFormatText by remember(config.idGenerationFormat) { mutableStateOf(config.idGenerationFormat) }
+            OutlinedTextField(
+                value = idFormatText,
+                onValueChange = { text ->
+                    idFormatText = text
+                    state.updateConfig { it.copy(idGenerationFormat = text) }
+                },
+                label = { Text(tr("settings.idFormat")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Text(tr("settings.idFormatHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            if (config.idGenerationFormat != AppConfigState().idGenerationFormat) {
+                TextButton(onClick = { state.updateConfig { it.copy(idGenerationFormat = AppConfigState().idGenerationFormat) } }) {
+                    Text(tr("settings.idDefault", AppConfigState().idGenerationFormat))
+                }
+            }
+            val sampleId = remember(idFormatText) { runCatching { ZettelkastenLinks.generateId(format = idFormatText) }.getOrDefault("?") }
+            Text(tr("settings.idPreview", sampleId), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+
+            // --- Greffons : dépôt "source" dont plugins/ est proposé dans tous les dépôts ---
+            Spacer(Modifier.height(16.dp))
+            SectionTitle(tr("settings.pluginsSection"))
+            var pluginsRepoExpanded by remember { mutableStateOf(false) }
+            val noneLabel = tr("settings.globalPluginsRepoNone")
+            val pluginsRepoOptions = listOf<Pair<String?, String>>(null to noneLabel) +
+                config.repositories.map { it.id to it.displayName }
+            ExposedDropdownMenuBox(
+                expanded = pluginsRepoExpanded,
+                onExpandedChange = { pluginsRepoExpanded = it },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = pluginsRepoOptions.firstOrNull { it.first == config.globalPluginsRepositoryId }?.second ?: noneLabel,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(tr("settings.globalPluginsRepo")) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = pluginsRepoExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                DropdownMenu(expanded = pluginsRepoExpanded, onDismissRequest = { pluginsRepoExpanded = false }) {
+                    pluginsRepoOptions.forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                pluginsRepoExpanded = false
+                                state.updateConfig { it.copy(globalPluginsRepositoryId = id) }
+                            },
+                        )
+                    }
+                }
+            }
+            Text(tr("settings.globalPluginsRepoHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+
+}
+
+@Composable
+private fun SettingsLink(label: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+    }
+    HorizontalDivider()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorSettings(state: ZetteliumAppState) {
+    val config = state.config
+            // --- Éditeur (police, taille, marges, interligne) ---
             SectionTitle(tr("settings.editorSection"))
             var customFonts by remember { mutableStateOf(CustomFonts.list()) }
             var fontExpanded by remember { mutableStateOf(false) }
@@ -304,142 +551,6 @@ fun SettingsScreen(state: ZetteliumAppState) {
                 decimals = 0,
                 onValueChange = { state.updateConfig { c -> c.copy(previewHeadingSpacing = it) } },
             )
-
-            // --- Langue ---
-            Spacer(Modifier.height(16.dp))
-            SectionTitle(tr("settings.languageSection"))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val languages = listOf(
-                    "system" to tr("settings.languageSystem"),
-                    "fr" to tr("settings.languageFr"),
-                    "en" to tr("settings.languageEn"),
-                )
-                languages.forEachIndexed { index, (key, label) ->
-                    SegmentedButton(
-                        selected = config.appLanguage == key,
-                        onClick = { state.updateConfig { it.copy(appLanguage = key) } },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = languages.size),
-                    ) { Text(label) }
-                }
-            }
-
-            // --- Fichiers ---
-            Spacer(Modifier.height(16.dp))
-            SectionTitle(tr("settings.filesSection"))
-            var extensionsText by remember(config.noteExtensions) { mutableStateOf(config.noteExtensions.joinToString(", ")) }
-            OutlinedTextField(
-                value = extensionsText,
-                onValueChange = { text ->
-                    extensionsText = text
-                    val parsed = text.split(",", " ").map { it.trim().removePrefix(".") }.filter { it.isNotEmpty() }
-                    if (parsed.isNotEmpty()) state.updateConfig { it.copy(noteExtensions = parsed) }
-                },
-                label = { Text(tr("settings.extensions")) },
-                singleLine = true,
-                enabled = !config.allExtensions,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                tr("settings.extensionsHelp"),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = config.allExtensions,
-                    onCheckedChange = { checked -> state.updateConfig { it.copy(allExtensions = checked) } },
-                )
-                Text(tr("settings.allExtensions"))
-            }
-
-            // --- Recherche ---
-            Spacer(Modifier.height(16.dp))
-            SectionTitle(tr("settings.searchSection"))
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = config.searchAccentSensitive,
-                    onCheckedChange = { checked -> state.updateConfig { it.copy(searchAccentSensitive = checked) } },
-                )
-                Text(tr("settings.searchAccentSensitive"))
-            }
-            Text(
-                tr("settings.searchAccentSensitiveHelp"),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-
-            // --- Zettelkasten ---
-            Spacer(Modifier.height(16.dp))
-            SectionTitle(tr("settings.zettelkastenSection"))
-            var idPatternText by remember(config.idPattern) { mutableStateOf(config.idPattern) }
-            OutlinedTextField(
-                value = idPatternText,
-                onValueChange = { text ->
-                    idPatternText = text
-                    state.updateConfig { it.copy(idPattern = text) }
-                },
-                label = { Text(tr("settings.idPattern")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(tr("settings.idPatternHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-
-            var idFormatText by remember(config.idGenerationFormat) { mutableStateOf(config.idGenerationFormat) }
-            OutlinedTextField(
-                value = idFormatText,
-                onValueChange = { text ->
-                    idFormatText = text
-                    state.updateConfig { it.copy(idGenerationFormat = text) }
-                },
-                label = { Text(tr("settings.idFormat")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            Text(tr("settings.idFormatHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-            val sampleId = remember(idFormatText) { runCatching { ZettelkastenLinks.generateId(format = idFormatText) }.getOrDefault("?") }
-            Text(tr("settings.idPreview", sampleId), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-
-            // --- Greffons : dépôt "source" dont plugins/ est proposé dans tous les dépôts ---
-            Spacer(Modifier.height(16.dp))
-            SectionTitle(tr("settings.pluginsSection"))
-            var pluginsRepoExpanded by remember { mutableStateOf(false) }
-            val noneLabel = tr("settings.globalPluginsRepoNone")
-            val pluginsRepoOptions = listOf<Pair<String?, String>>(null to noneLabel) +
-                config.repositories.map { it.id to it.displayName }
-            ExposedDropdownMenuBox(
-                expanded = pluginsRepoExpanded,
-                onExpandedChange = { pluginsRepoExpanded = it },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedTextField(
-                    value = pluginsRepoOptions.firstOrNull { it.first == config.globalPluginsRepositoryId }?.second ?: noneLabel,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(tr("settings.globalPluginsRepo")) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = pluginsRepoExpanded) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(),
-                )
-                DropdownMenu(expanded = pluginsRepoExpanded, onDismissRequest = { pluginsRepoExpanded = false }) {
-                    pluginsRepoOptions.forEach { (id, label) ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = {
-                                pluginsRepoExpanded = false
-                                state.updateConfig { it.copy(globalPluginsRepositoryId = id) }
-                            },
-                        )
-                    }
-                }
-            }
-            Text(tr("settings.globalPluginsRepoHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-
-            Spacer(Modifier.height(16.dp))
-            SectionTitle(tr("settings.shortcutsSection"))
-            ShortcutSettings(state)
-
-            Spacer(Modifier.height(24.dp))
-        }
-    }
 }
 
 @Composable
@@ -538,6 +649,9 @@ private fun FloatStepperRow(
 
 private fun formatStepperValue(value: Float, decimals: Int): String =
     if (decimals <= 0) value.toInt().toString() else "%.${decimals}f".format(value)
+
+private fun paletteLabel(name: String, custom: Map<String, EditorColorScheme>): String =
+    if (name == "default" && name !in custom) tr("settings.themeClassic") else name
 
 /** Libellé affiché d'une référence de police (`""` = défaut, `custom:<fichier>` = nom sans extension). */
 private fun fontLabel(family: String): String = when {
