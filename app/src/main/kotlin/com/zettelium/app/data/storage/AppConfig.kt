@@ -166,17 +166,17 @@ object AppConfig {
             repositories = decodeRepositories(map[KEY_REPOSITORIES].orEmpty()),
             noteExtensions = map[KEY_EXTENSIONS]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: AppConfigState().noteExtensions,
-            allExtensions = map[KEY_ALL_EXTENSIONS]?.toBooleanStrictOrNull() ?: false,
+            allExtensions = IniConfigStore.bool(map[KEY_ALL_EXTENSIONS]) ?: false,
             idPattern = if (hasOldIdDefaults(map)) AppConfigState().idPattern
                 else map[KEY_ID_PATTERN]?.ifBlank { null } ?: AppConfigState().idPattern,
             idGenerationFormat = if (hasOldIdDefaults(map)) AppConfigState().idGenerationFormat
                 else map[KEY_ID_FORMAT]?.ifBlank { null } ?: AppConfigState().idGenerationFormat,
             startupMode = map[KEY_STARTUP_MODE]?.ifBlank { null } ?: "last_note",
-            tabsEnabled = map[KEY_TABS_ENABLED]?.toBooleanStrictOrNull() ?: true,
+            tabsEnabled = IniConfigStore.bool(map[KEY_TABS_ENABLED]) ?: true,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
-            noteSortFavoritesFirst = map[KEY_SORT_FAVORITES_FIRST]?.toBooleanStrictOrNull() ?: false,
+            noteSortFavoritesFirst = IniConfigStore.bool(map[KEY_SORT_FAVORITES_FIRST]) ?: false,
             editorColorScheme = map[KEY_EDITOR_COLOR_SCHEME]?.ifBlank { null } ?: AppConfigState().editorColorScheme,
             customEditorSchemes = decodeCustomEditorSchemes(map[KEY_CUSTOM_EDITOR_SCHEMES].orEmpty()),
             editorFont = map[KEY_EDITOR_FONT]?.ifBlank { null } ?: AppConfigState().editorFont,
@@ -187,7 +187,7 @@ object AppConfig {
             appLanguage = map[KEY_APP_LANGUAGE]?.ifBlank { null } ?: AppConfigState().appLanguage,
             themeMode = map[KEY_THEME_MODE]?.ifBlank { null } ?: AppConfigState().themeMode,
             favorites = map[KEY_FAVORITES]?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
-            previewModeEnabled = map[KEY_PREVIEW_MODE]?.toBooleanStrictOrNull() ?: false,
+            previewModeEnabled = IniConfigStore.bool(map[KEY_PREVIEW_MODE]) ?: false,
             globalPluginsRepositoryId = map[KEY_GLOBAL_PLUGINS_REPO_ID]?.ifBlank { null },
             disabledPlugins = map[KEY_DISABLED_PLUGINS]?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
             pluginOrder = map[KEY_PLUGIN_ORDER]?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
@@ -196,7 +196,7 @@ object AppConfig {
             lastOpenedPath = map[KEY_LAST_OPENED_PATH]?.ifBlank { null },
             lastOpenedLine = map[KEY_LAST_OPENED_LINE]?.toIntOrNull() ?: 0,
             openTabs = map[KEY_OPEN_TABS]?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
-            searchAccentSensitive = map[KEY_SEARCH_ACCENT_SENSITIVE]?.toBooleanStrictOrNull() ?: false,
+            searchAccentSensitive = IniConfigStore.bool(map[KEY_SEARCH_ACCENT_SENSITIVE]) ?: false,
             shortcuts = map[KEY_SHORTCUTS]?.split("\n")?.filter { it.isNotBlank() }?.associate { it.substringBefore('\t') to it.substringAfter('\t', "") } ?: emptyMap(),
             previewFont = map[KEY_PREVIEW_FONT].orEmpty(),
             previewFontSize = map[KEY_PREVIEW_FONT_SIZE]?.toFloatOrNull() ?: AppConfigState().previewFontSize,
@@ -205,7 +205,7 @@ object AppConfig {
             previewMarginHorizontal = map[KEY_PREVIEW_MARGIN_H]?.toFloatOrNull() ?: AppConfigState().previewMarginHorizontal,
             previewTextIndent = map[KEY_PREVIEW_TEXT_INDENT]?.toFloatOrNull() ?: AppConfigState().previewTextIndent,
             previewHeadingSpacing = map[KEY_PREVIEW_HEADING_SPACING]?.toFloatOrNull() ?: AppConfigState().previewHeadingSpacing,
-            previewLinkTitles = map[KEY_PREVIEW_LINK_TITLES]?.toBooleanStrictOrNull() ?: true,
+            previewLinkTitles = IniConfigStore.bool(map[KEY_PREVIEW_LINK_TITLES]) ?: true,
         )
     }
 
@@ -218,11 +218,11 @@ object AppConfig {
         val map = linkedMapOf(
             KEY_REPOSITORIES to encodeRepositories(state.repositories),
             KEY_EXTENSIONS to state.noteExtensions.joinToString(","),
-            KEY_ALL_EXTENSIONS to state.allExtensions.toString(),
+            KEY_ALL_EXTENSIONS to IniConfigStore.yesNo(state.allExtensions),
             KEY_ID_PATTERN to state.idPattern,
             KEY_ID_FORMAT to state.idGenerationFormat,
             KEY_SORT_ORDER to state.noteSortOrder,
-            KEY_SORT_FAVORITES_FIRST to state.noteSortFavoritesFirst.toString(),
+            KEY_SORT_FAVORITES_FIRST to IniConfigStore.yesNo(state.noteSortFavoritesFirst),
             KEY_EDITOR_COLOR_SCHEME to state.editorColorScheme,
             KEY_CUSTOM_EDITOR_SCHEMES to encodeCustomEditorSchemes(state.customEditorSchemes),
             KEY_EDITOR_FONT to state.editorFont,
@@ -233,7 +233,7 @@ object AppConfig {
             KEY_APP_LANGUAGE to state.appLanguage,
             KEY_THEME_MODE to state.themeMode,
             KEY_FAVORITES to state.favorites.joinToString("\n"),
-            KEY_PREVIEW_MODE to state.previewModeEnabled.toString(),
+            KEY_PREVIEW_MODE to IniConfigStore.yesNo(state.previewModeEnabled),
             KEY_GLOBAL_PLUGINS_REPO_ID to state.globalPluginsRepositoryId.orEmpty(),
             KEY_DISABLED_PLUGINS to state.disabledPlugins.joinToString("\n"),
             KEY_PLUGIN_ORDER to state.pluginOrder.joinToString("\n"),
@@ -243,10 +243,10 @@ object AppConfig {
             KEY_LAST_OPENED_LINE to state.lastOpenedLine.toString(),
             KEY_OPEN_TABS to state.openTabs.joinToString("\n"),
             KEY_STARTUP_MODE to state.startupMode,
-            KEY_TABS_ENABLED to state.tabsEnabled.toString(),
+            KEY_TABS_ENABLED to IniConfigStore.yesNo(state.tabsEnabled),
             KEY_MARKUP to state.markupPreference,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
-            KEY_SEARCH_ACCENT_SENSITIVE to state.searchAccentSensitive.toString(),
+            KEY_SEARCH_ACCENT_SENSITIVE to IniConfigStore.yesNo(state.searchAccentSensitive),
             KEY_SHORTCUTS to state.shortcuts.entries.joinToString("\n") { it.key + "\t" + it.value },
             KEY_PREVIEW_FONT to state.previewFont,
             KEY_PREVIEW_FONT_SIZE to state.previewFontSize.toString(),
@@ -255,7 +255,7 @@ object AppConfig {
             KEY_PREVIEW_MARGIN_H to state.previewMarginHorizontal.toString(),
             KEY_PREVIEW_TEXT_INDENT to state.previewTextIndent.toString(),
             KEY_PREVIEW_HEADING_SPACING to state.previewHeadingSpacing.toString(),
-            KEY_PREVIEW_LINK_TITLES to state.previewLinkTitles.toString(),
+            KEY_PREVIEW_LINK_TITLES to IniConfigStore.yesNo(state.previewLinkTitles),
         )
         configFile(dir).writeText(IniConfigStore.write(map), Charsets.UTF_8)
     }
@@ -336,11 +336,11 @@ object DurableConfigStore {
         runCatching {
             val map = linkedMapOf(
                 "note_extensions" to state.noteExtensions.joinToString(","),
-                "all_extensions" to state.allExtensions.toString(),
+                "all_extensions" to IniConfigStore.yesNo(state.allExtensions),
                 "id_pattern" to state.idPattern,
                 "id_generation_format" to state.idGenerationFormat,
                 "note_sort_order" to state.noteSortOrder,
-                "note_sort_favorites_first" to state.noteSortFavoritesFirst.toString(),
+                "note_sort_favorites_first" to IniConfigStore.yesNo(state.noteSortFavoritesFirst),
                 "editor_color_scheme" to state.editorColorScheme,
                 "editor_font" to state.editorFont,
                 "editor_font_size" to state.editorFontSize.toString(),
@@ -349,7 +349,7 @@ object DurableConfigStore {
                 "editor_line_spacing" to state.editorLineSpacing.toString(),
                 "theme_mode" to state.themeMode,
                 "app_language" to state.appLanguage,
-                "search_accent_sensitive" to state.searchAccentSensitive.toString(),
+                "search_accent_sensitive" to IniConfigStore.yesNo(state.searchAccentSensitive),
                 "preview_font_family" to state.previewFont,
                 "preview_font_size_sp" to state.previewFontSize.toString(),
                 "preview_heading_scale" to state.previewHeadingScale.toString(),
@@ -357,8 +357,8 @@ object DurableConfigStore {
                 "preview_margin_horizontal_dp" to state.previewMarginHorizontal.toString(),
                 "preview_text_indent_dp" to state.previewTextIndent.toString(),
                 "preview_heading_spacing_dp" to state.previewHeadingSpacing.toString(),
-                "preview_link_titles" to state.previewLinkTitles.toString(),
-                "tabs_enabled" to state.tabsEnabled.toString(),
+                "preview_link_titles" to IniConfigStore.yesNo(state.previewLinkTitles),
+                "tabs_enabled" to IniConfigStore.yesNo(state.tabsEnabled),
             )
             File(primaryRepoRoot, FILE_NAME).writeText(IniConfigStore.write(map), Charsets.UTF_8)
         }
