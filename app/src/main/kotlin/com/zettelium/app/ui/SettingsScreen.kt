@@ -131,6 +131,10 @@ private fun MainSettings(state: ZetteliumAppState) {
             }
             Spacer(Modifier.height(16.dp))
 
+            SectionTitle(tr("settings.imagesSection"))
+            ImageSettings(config) { transform -> state.updateConfig(transform) }
+            Spacer(Modifier.height(16.dp))
+
             // --- Thème (mode clair/sombre/système + palette de couleurs de l'éditeur) ---
             SectionTitle(tr("settings.themeSection"))
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

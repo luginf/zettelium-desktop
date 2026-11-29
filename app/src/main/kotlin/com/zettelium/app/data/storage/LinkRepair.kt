@@ -2,6 +2,7 @@ package com.zettelium.app.data.storage
 
 import com.zettelium.app.data.Note
 import com.zettelium.app.data.Repository
+import com.zettelium.app.parser.Attachments
 import com.zettelium.app.parser.ZettelkastenLinks
 import java.io.File
 
@@ -47,6 +48,26 @@ object LinkRepair {
             if (repaired) repairedCount++
         }
         return repairedCount
+    }
+
+    /** Après renommage d'images : met à jour leurs liens dans les autres notes. Renvoie le nombre de notes modifiées. */
+    fun repairImageLinks(
+        repo: Repository,
+        indexer: Indexer,
+        renames: Map<String, String>,
+        excludePath: String,
+        extensions: List<String>,
+        allExtensions: Boolean,
+        idPattern: String,
+    ): Int {
+        val root = File(repo.rootPath)
+        return FileRepositoryAccess.listNoteFilesRecursive(root, extensions, allExtensions).count { file ->
+            val path = FileRepositoryAccess.relativePath(root, file)
+            if (path == excludePath || ImageFiles.isUnreadable(file)) return@count false
+            repairNote(repo, indexer, file, idPattern) { content ->
+                Attachments.rewrite(content, path.substringBeforeLast('/', ""), renames)
+            }
+        }
     }
 
     /**

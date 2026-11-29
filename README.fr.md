@@ -6,6 +6,8 @@ Application de prise de notes Zettelkasten en syntaxe [txt2tags](https://txt2tag
 
 Autres versions : [Zettelium pour Android](https://github.com/luginf/zettelium-android) et une version navigateur, [zettelium-web](https://github.com/luginf/zettelium-web) ([essayer en ligne](https://luginf.github.io/zettelium-web/zettelium.html)).
 
+![Zettelium desktop pendant la modification d'une note](docs/screenshot.png)
+
 ## Téléchargement
 
 Depuis la [dernière version publiée](https://github.com/luginf/zettelium-desktop/releases/latest), Java inclus :

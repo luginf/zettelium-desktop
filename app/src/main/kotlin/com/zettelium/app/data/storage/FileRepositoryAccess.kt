@@ -1,5 +1,6 @@
 package com.zettelium.app.data.storage
 
+import com.zettelium.app.parser.Attachments
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -23,6 +24,8 @@ object FileRepositoryAccess {
 
     /** Une note est reconnue par son extension, sauf si [allExtensions] est activé. */
     fun isRecognizedNote(name: String, extensions: List<String>, allExtensions: Boolean): Boolean {
+        // Une image n'est jamais une note, même avec « tous les fichiers ».
+        if (Attachments.isImageName(name)) return false
         if (allExtensions) return true
         val dot = name.lastIndexOf('.')
         if (dot < 0) return false
@@ -39,12 +42,12 @@ object FileRepositoryAccess {
      * `AppConfigState.noteSortOrder` (réglage round 6, resté mort côté navigateur jusqu'au
      * round 4 : lu par `SettingsScreen` mais jamais consulté ici avant ce correctif).
      */
-    fun listChildren(dir: File, extensions: List<String>, allExtensions: Boolean, sortOrder: String = "name"): List<ChildEntry> {
+    fun listChildren(dir: File, extensions: List<String>, allExtensions: Boolean, sortOrder: String = "name", listImages: Boolean = false): List<ChildEntry> {
         val children = dir.listFiles() ?: return emptyList()
         val (dirs, files) = children
             .filter { child ->
                 if (child.isDirectory) child.name !in RESERVED_DIR_NAMES
-                else isRecognizedNote(child.name, extensions, allExtensions)
+                else isRecognizedNote(child.name, extensions, allExtensions) || (listImages && Attachments.isImageName(child.name))
             }
             .partition { it.isDirectory }
         val sortedDirs = dirs.sortedBy { it.name.lowercase() }

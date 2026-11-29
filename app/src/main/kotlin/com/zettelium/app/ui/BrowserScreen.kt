@@ -1,5 +1,7 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material.icons.filled.Image
+import com.zettelium.app.parser.Attachments
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.clickable
@@ -99,6 +101,8 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
     var renameTarget by remember { mutableStateOf<File?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<File?>(null) }
+    var imageShown by remember { mutableStateOf<File?>(null) }
+    imageShown?.let { ImageViewerDialog(it) { imageShown = null } }
     var moveTarget by remember { mutableStateOf<File?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showOptionsMenu by remember { mutableStateOf(false) }
@@ -108,7 +112,7 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
     var isRepairingLinks by remember { mutableStateOf(false) }
 
     fun refresh() {
-        children = FileRepositoryAccess.listChildren(currentDir, state.config.noteExtensions, state.config.allExtensions, state.config.noteSortOrder)
+        children = FileRepositoryAccess.listChildren(currentDir, state.config.noteExtensions, state.config.allExtensions, state.config.noteSortOrder, state.config.listImages)
     }
 
     LaunchedEffect(screen.relativeDir, repo.id) {
@@ -274,6 +278,8 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                             if (child.isDirectory) {
                                 val childRel = FileRepositoryAccess.relativePath(root, child.file)
                                 state.screen = Screen.Browser(repo.id, childRel)
+                            } else if (Attachments.isImageName(child.file.name)) {
+                                imageShown = child.file
                             } else {
                                 val childRel = FileRepositoryAccess.relativePath(root, child.file)
                                 state.openNoteInTab(repo.id, childRel)
@@ -282,7 +288,8 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        if (child.isDirectory) Icons.Filled.Folder else Icons.Filled.Description,
+                        if (child.isDirectory) Icons.Filled.Folder
+                        else if (Attachments.isImageName(child.file.name)) Icons.Filled.Image else Icons.Filled.Description,
                         contentDescription = null,
                     )
                     Spacer(Modifier.width(8.dp))
@@ -296,7 +303,7 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                             )
                         }
                     }
-                    if (!child.isDirectory) {
+                    if (!child.isDirectory && !Attachments.isImageName(child.file.name)) {
                         val childRel = FileRepositoryAccess.relativePath(root, child.file)
                         val favorite = NoteFavoritesStore.isFavorite(state.config.favorites, repo.id, childRel)
                         TipIconButton(tr(if (favorite) "browser.unfavorite" else "browser.favorite"), onClick = { state.toggleFavorite(repo.id, childRel) }) {

@@ -1,5 +1,8 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material.icons.filled.Image
+import com.zettelium.app.data.storage.ImageFiles
+import com.zettelium.app.parser.Attachments
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,6 +155,15 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val file = File(root, screen.relativePath)
     val config = state.config
 
+    // Garde-fou : ni image ni autre binaire dans l'éditeur (ancien onglet compris).
+    if (remember(screen.relativePath) { ImageFiles.isUnreadable(file) }) {
+        Column(Modifier.padding(24.dp)) {
+            Text(tr("editor.notText", file.name))
+            TextButton(onClick = { state.screen = Screen.Browser(repo.id, screen.relativePath.substringBeforeLast('/', "")) }) { Text("OK") }
+        }
+        return
+    }
+
     var textFieldValue by remember(screen.relativePath) { mutableStateOf(TextFieldValue("")) }
     var loaded by remember(screen.relativePath) { mutableStateOf(false) }
     var dirty by remember(screen.relativePath) { mutableStateOf(false) }
@@ -187,6 +199,8 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     var tagPickerTags by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
     var pluginEntries by remember { mutableStateOf<List<PluginEntry>>(emptyList()) }
     var pluginChoicePending by remember { mutableStateOf<Pair<PluginEntry, List<PluginChoice>>?>(null) }
+    var imageRename by remember(screen.relativePath) { mutableStateOf<ImageRenameRequest?>(null) }
+    var bigImage by remember(screen.relativePath) { mutableStateOf<File?>(null) }
     var pluginDisplay by remember { mutableStateOf<PluginOutcome.Display?>(null) }
     var pluginNewNote by remember(screen.relativePath) { mutableStateOf<TextFieldValue?>(null) }
     var editorMessage by remember(screen.relativePath) { mutableStateOf<String?>(null) }
@@ -561,11 +575,64 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         }
     }
 
+    val noteFolder = screen.relativePath.substringBeforeLast('/', "")
+    val noteStem = FileRepositoryAccess.baseName(file.name)
+    fun noteId(): String? = runCatching { ZettelkastenLinks.extractId(file.name, textFieldValue.text, Regex(config.idPattern.trim())) }.getOrNull()
+
+    fun insertImage(source: File, resize: Boolean) {
+        indexScope.launch {
+            var ext = source.extension.lowercase().let { if (it == "jpeg") "jpg" else it }
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = source.readBytes()
+                    if (!resize) raw else ImageFiles.shrink(raw, ext == "png", state.config.imageMaxKb * 1024)
+                }.getOrNull()
+            }
+            if (resize && ext != "png") ext = "jpg"
+            val path = bytes?.let {
+                val idBase = if (state.config.imageNaming == "id") noteId() ?: noteStem else null
+                runCatching {
+                    ImageFiles.import(root, noteFolder, state.config.imageLocation == "media", it, source.nameWithoutExtension, ext, idBase)
+                }.getOrNull()
+            }
+            if (path == null) {
+                editorMessage = tr("image.insertFailed")
+            } else {
+                insertAtCursor(Attachments.syntax(path, state.config.markupPreference == "markdown"))
+            }
+        }
+    }
+
+    fun pickImage() {
+        val source = chooseImageFile() ?: return
+        val maxKb = state.config.imageMaxKb
+        when {
+            !Attachments.isImageName(source.name) -> editorMessage = tr("image.insertFailed")
+            maxKb > 0 && source.length() > maxKb * 1024L -> bigImage = source
+            else -> insertImage(source, resize = false)
+        }
+    }
+
+    /** Images (chemins relatifs au dépôt) citées dans la note et présentes sur le disque. */
+    fun existingImages(): List<String> = Attachments.imageRefs(textFieldValue.text)
+        .mapNotNull { Attachments.resolve(noteFolder, it.second) }.distinct().filter { File(root, it).isFile }
+
+    fun imagePathAt(min: Int, max: Int): String? = Attachments.imageRefs(textFieldValue.text)
+        .firstOrNull { (range, _) -> min <= range.last + 1 && max >= range.first }?.second
+
     fun editorContextMenuItems(): List<ContextMenuItem> {
         val markdown = state.config.markupPreference == "markdown"
         val text = textFieldValue.text
         val sel = textFieldValue.selection
         val items = mutableListOf<ContextMenuItem>()
+        imagePathAt(sel.min, sel.max)?.let { shown ->
+            items += ContextMenuItem(tr("editor.renameImage")) {
+                val path = Attachments.resolve(noteFolder, shown)
+                if (path != null && File(root, path).isFile) imageRename = ImageRenameRequest(listOf(path))
+                else editorMessage = tr("image.missing")
+            }
+        }
+        items += ContextMenuItem(tr("editor.insertImage")) { pickImage() }
         ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.let { link ->
             items += ContextMenuItem(tr("editor.formatFollowLink")) {
                 withNoteById(link.zkId) { note ->
@@ -670,6 +737,11 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 val name = FileRepositoryAccess.freeNoteName(dir, outcome.name, config.noteExtensions)
                 pluginNewNote = TextFieldValue(name, TextRange(outcome.selectStart.coerceAtMost(name.length), name.length))
             }
+            is PluginOutcome.RenameImages -> {
+                val present = existingImages()
+                if (present.isEmpty()) editorMessage = tr("image.missing")
+                else imageRename = ImageRenameRequest(present, outcome.mode, bulk = true)
+            }
             is PluginOutcome.Html ->
                 if (!openPluginHtmlPage(outcome.title, outcome.html)) editorMessage = tr("editor.pluginBrowserFailed")
             is PluginOutcome.Replace -> {
@@ -677,6 +749,26 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 applyNewText(newText, newCursor.coerceIn(0, newText.length))
             }
         }
+    }
+
+    /** Renomme les fichiers puis les liens : ici dans la note (enregistrée), ailleurs sur disque. */
+    fun renameImages(renames: Map<String, String>) {
+        val done = ImageFiles.renameFiles(root, renames)
+        if (done.isNotEmpty()) {
+            val newText = Attachments.rewrite(textFieldValue.text, noteFolder, done)
+            if (newText != textFieldValue.text) {
+                applyNewText(newText, textFieldValue.selection.start.coerceAtMost(newText.length))
+                save()
+            }
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    LinkRepair.repairImageLinks(
+                        repo, state.indexer, done, screen.relativePath, state.config.noteExtensions, state.config.allExtensions, state.config.idPattern,
+                    )
+                }
+            }
+        }
+        editorMessage = tr("image.renamed", done.size)
     }
 
     // Sélection d'un greffon : s'il déclare des choix (Plugin.choices), les demande d'abord.
@@ -1025,6 +1117,14 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             )
                             if (!previewMode) {
                                 SubMenuEntry(tr("settings.zettelkastenSection"), Icons.Filled.Numbers) { overflowPage = "zettelkasten" }
+                                DropdownMenuItem(
+                                    text = { Text(tr("editor.insertImage")) },
+                                    leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        pickImage()
+                                    },
+                                )
                             }
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -1061,6 +1161,27 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     }
                 }
             }
+        }
+        bigImage?.let { source ->
+            ImageTooBigDialog(
+                sizeKb = (source.length() / 1024).toInt(),
+                maxKb = config.imageMaxKb,
+                canResize = source.extension.lowercase() != "gif",
+                onResize = { bigImage = null; insertImage(source, resize = true) },
+                onKeep = { bigImage = null; insertImage(source, resize = false) },
+                onDismiss = { bigImage = null },
+            )
+        }
+        imageRename?.let { request ->
+            ImageRenameDialog(
+                request = request,
+                plan = { paths, mode, name, indexed ->
+                    val base = when (mode) { "note" -> noteStem; "id" -> noteId() ?: noteStem; else -> name }
+                    Attachments.planRenames(paths, base, indexed) { ImageFiles.folderFiles(root, it) }
+                },
+                onConfirm = { imageRename = null; renameImages(it) },
+                onDismiss = { imageRename = null },
+            )
         }
         editorMessage?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
