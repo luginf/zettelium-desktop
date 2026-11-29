@@ -48,7 +48,7 @@ Select, right-click, "Evaluate": ``34-12=`` (calculator), ``(+ 1 2 3)`` (Lisp), 
 
 = Tabs =
 
-At the bottom of the window, 10 at most. Drag to reorder, right-click to close the others, + to open another note.
+At the bottom of the window, 10 at most. Drag to reorder, right-click to close the others, + to open another note. Tabs can be turned off in the settings.
 
 = Search =
 

@@ -74,6 +74,8 @@ data class AppConfigState(
     val lastOpenedLine: Int = 0,
     /** Au lancement : `"last_note"`, `"last_repo"` ou `"home"`. */
     val startupMode: String = "last_note",
+    /** Onglets de notes ; désactivés, une seule note est retenue. */
+    val tabsEnabled: Boolean = true,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
     val markupPreference: String = "txt2tags",
     /** Dernier dépôt affiché (navigateur ou note). */
@@ -126,6 +128,7 @@ object AppConfig {
     private const val KEY_LAST_OPENED_LINE = "last_opened_line"
     private const val KEY_OPEN_TABS = "open_tabs"
     private const val KEY_STARTUP_MODE = "startup_mode"
+    private const val KEY_TABS_ENABLED = "tabs_enabled"
     private const val KEY_MARKUP = "markup_preference"
     private const val KEY_LAST_REPO = "last_repository_id"
     private const val KEY_DISABLED_PLUGINS = "disabled_plugins"
@@ -169,6 +172,7 @@ object AppConfig {
             idGenerationFormat = if (hasOldIdDefaults(map)) AppConfigState().idGenerationFormat
                 else map[KEY_ID_FORMAT]?.ifBlank { null } ?: AppConfigState().idGenerationFormat,
             startupMode = map[KEY_STARTUP_MODE]?.ifBlank { null } ?: "last_note",
+            tabsEnabled = map[KEY_TABS_ENABLED]?.toBooleanStrictOrNull() ?: true,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
@@ -239,6 +243,7 @@ object AppConfig {
             KEY_LAST_OPENED_LINE to state.lastOpenedLine.toString(),
             KEY_OPEN_TABS to state.openTabs.joinToString("\n"),
             KEY_STARTUP_MODE to state.startupMode,
+            KEY_TABS_ENABLED to state.tabsEnabled.toString(),
             KEY_MARKUP to state.markupPreference,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to state.searchAccentSensitive.toString(),
@@ -353,6 +358,7 @@ object DurableConfigStore {
                 "preview_text_indent_dp" to state.previewTextIndent.toString(),
                 "preview_heading_spacing_dp" to state.previewHeadingSpacing.toString(),
                 "preview_link_titles" to state.previewLinkTitles.toString(),
+                "tabs_enabled" to state.tabsEnabled.toString(),
             )
             File(primaryRepoRoot, FILE_NAME).writeText(IniConfigStore.write(map), Charsets.UTF_8)
         }

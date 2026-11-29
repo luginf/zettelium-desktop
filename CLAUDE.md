@@ -1261,3 +1261,7 @@ Demande : 3-4 s maximum (environ 10 s constatées), pouvoir noter sans attendre 
 ## 2026-11-29 : tags, greffons en ligne
 
 Icône "123" pour "Insérer un ID", "Insérer un tag" (`ui/TagPickerDialog.kt`), recherche et installation de greffons en ligne (`plugin/PluginCatalog.kt`, `ui/OnlinePlugins.kt`, bouton en mode "gérer" ou liste vide). `jdk.crypto.ec` ajouté aux modules jlink (TLS). Pas de bibliothèque JSON : seules les `download_url` sont extraites.
+
+## 2026-11-29 : onglets désactivables
+
+Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab` ne retient que la note courante.

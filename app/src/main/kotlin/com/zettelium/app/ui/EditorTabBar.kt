@@ -46,7 +46,7 @@ import com.zettelium.app.i18n.tr
 @Composable
 fun EditorTabBar(state: ZetteliumAppState, active: EditorTab?, showNew: Boolean) {
     val tabs = state.openTabs
-    if (tabs.isEmpty()) return
+    if (!state.config.tabsEnabled || tabs.isEmpty()) return
     val widths = remember { mutableStateMapOf<EditorTab, Int>() }
     var dragged by remember { mutableStateOf<EditorTab?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }

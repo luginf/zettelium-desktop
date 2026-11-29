@@ -192,6 +192,10 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     fun ensureTab(repositoryId: String, path: String) {
         val tab = EditorTab(repositoryId, path)
         val tabs = openTabs
+        if (!config.tabsEnabled) {
+            if (tabs != listOf(tab)) saveTabs(listOf(tab))
+            return
+        }
         if (tab in tabs) return
         val next = (tabs + tab).toMutableList()
         while (next.size > EditorTab.MAX) next.remove(next.first { it != tab })

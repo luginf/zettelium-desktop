@@ -122,6 +122,13 @@ private fun MainSettings(state: ZetteliumAppState) {
                     ) { Text(label) }
                 }
             }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.tabsEnabled,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(tabsEnabled = checked) } },
+                )
+                Text(tr("settings.tabsEnabled"))
+            }
             Spacer(Modifier.height(16.dp))
 
             // --- Thème (mode clair/sombre/système + palette de couleurs de l'éditeur) ---

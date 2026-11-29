@@ -573,7 +573,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 }
             }
         }
-        ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.let { link ->
+        ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.takeIf { state.config.tabsEnabled }?.let { link ->
             items += ContextMenuItem(tr("editor.formatFollowLinkTab")) {
                 withNoteById(link.zkId) { note ->
                     requestLeave { state.openNoteInTab(repo.id, note.path) }
@@ -1139,7 +1139,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     ),
                     listState = previewListState,
                     onOpenTag = { tag -> requestLeave { state.screen = Screen.Search(repo.id, SearchMode.TAG, tag) } },
-                    onLongPressZkLink = { zkId -> pendingLinkChoice = zkId },
+                    onLongPressZkLink = if (state.config.tabsEnabled) { zkId -> pendingLinkChoice = zkId } else null,
                     linkTitles = linkTitles,
                 )
             } else {
