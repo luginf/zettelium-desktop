@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.plugin.PluginEntry
+import com.zettelium.app.plugin.RemotePlugin
 
 // Liste des greffons disponibles (Dialog, comme BackupRestoreDialog) - clic exécute le
 // greffon sur la note ouverte, voir EditorScreen.runPlugin. L'icône de réglage bascule en
@@ -54,9 +55,11 @@ fun PluginRunDialog(
     colors: Map<String, String>,
     onColorChange: (PluginEntry, String?) -> Unit,
     onSelect: (PluginEntry) -> Unit,
+    onInstall: (RemotePlugin) -> Boolean,
     onDismiss: () -> Unit,
 ) {
     var manage by remember { mutableStateOf(false) }
+    var online by remember { mutableStateOf(false) }
     val sorted = plugins.sortedWith(
         compareBy<PluginEntry> { order.indexOf(it.file.name).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }.thenBy { it.displayName },
     )
@@ -70,10 +73,12 @@ fun PluginRunDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        tr(if (manage) "editor.pluginsManageTitle" else "editor.pluginsTitle"),
+                        tr(if (online) "plugins.onlineTitle" else if (manage) "editor.pluginsManageTitle" else "editor.pluginsTitle"),
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    if (plugins.isNotEmpty()) {
+                    if (online) {
+                        TextButton(onClick = { online = false }) { Text(tr("plugins.onlineBack")) }
+                    } else if (plugins.isNotEmpty()) {
                         if (manage) {
                             TextButton(onClick = { manage = false }) { Text(tr("editor.pluginsManageDone")) }
                         } else {
@@ -83,7 +88,9 @@ fun PluginRunDialog(
                         }
                     }
                 }
-                if (plugins.isEmpty()) {
+                if (online) {
+                    OnlinePlugins(plugins.map { it.file.name }.toSet(), onInstall)
+                } else if (plugins.isEmpty()) {
                     Text(tr("editor.pluginsEmpty"), modifier = Modifier.padding(top = 12.dp))
                 } else if (visible.isEmpty()) {
                     Text(tr("editor.pluginsAllDisabled"), modifier = Modifier.padding(top = 12.dp))
@@ -121,6 +128,9 @@ fun PluginRunDialog(
                             )
                         }
                     }
+                }
+                if (!online && (manage || plugins.isEmpty())) {
+                    TextButton(onClick = { online = true }) { Text(tr("plugins.searchOnline")) }
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Spacer(Modifier.weight(1f))

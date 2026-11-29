@@ -139,6 +139,14 @@ object FileRepositoryAccess {
     }
 
     /** Fichiers `.js` du sous-dossier `plugins/` de [root] (voir `PluginHost`). */
+    // N'écrase jamais un fichier existant.
+    fun installPlugin(root: File, fileName: String, source: String): Boolean = runCatching {
+        val target = File(File(root, PLUGINS_DIR_NAME), fileName)
+        if (target.exists()) return false
+        writeNote(target, source)
+        true
+    }.getOrDefault(false)
+
     fun listPluginFiles(root: File): List<File> {
         val dir = File(root, PLUGINS_DIR_NAME)
         val files = dir.listFiles() ?: return emptyList()

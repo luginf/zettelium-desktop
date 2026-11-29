@@ -1250,3 +1250,14 @@ Demande : 3-4 s maximum (environ 10 s constatées), pouvoir noter sans attendre 
 - `./build-appimage.sh` : AppImage avec JRE Temurin 21 (glibc >= 2.17), infos de mise à jour zsync ; icône `linux/zettelium-desktop.svg` (reprise d'Android). Publier le `.zsync` avec l'AppImage, release non « prerelease ».
 - `./build-windows.sh` : zip portable, revérifié sous Wine (lancement seulement).
 - Ajout du lien Zettelium Android dans les README.
+
+## 2026-11-29 : sous-menus et balisage préféré (port d'Android)
+
+- Menu ⋮ de l'éditeur : sous-menus Maintenance et Zettelkasten (à l'essai, absent en aperçu). "Déchiffrer" devient "Retirer le chiffrement de la note".
+- Réglage `markup_preference` (txt2tags par défaut, ou markdown) : menu du clic droit, aperçu, coloration, table des matières. L'index (titres) ne change pas.
+- En markdown : `*italique*`, `~~barré~~`, `<!-- -->` ; sans `=` `+` `//` `--` `%` `%%%`. La liste reste `- `.
+- Aperçu : le titre de niveau 1 de la note liée précède chaque lien Zettelkasten ("Titre - lien"), réglage `preview_link_titles` (activé par défaut).
+
+## 2026-11-29 : tags, greffons en ligne
+
+Icône "123" pour "Insérer un ID", "Insérer un tag" (`ui/TagPickerDialog.kt`), recherche et installation de greffons en ligne (`plugin/PluginCatalog.kt`, `ui/OnlinePlugins.kt`, bouton en mode "gérer" ou liste vide). `jdk.crypto.ec` ajouté aux modules jlink (TLS). Pas de bibliothèque JSON : seules les `download_url` sont extraites.

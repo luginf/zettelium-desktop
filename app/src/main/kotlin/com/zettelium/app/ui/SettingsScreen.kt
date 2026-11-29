@@ -273,6 +273,18 @@ private fun MainSettings(state: ZetteliumAppState) {
                 Text(tr("settings.allExtensions"))
             }
 
+            Text(tr("settings.markupPreference"), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val markups = listOf("txt2tags" to "txt2tags", "markdown" to "Markdown")
+                markups.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        selected = config.markupPreference == key,
+                        onClick = { state.updateConfig { it.copy(markupPreference = key) } },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = markups.size),
+                    ) { Text(label) }
+                }
+            }
+
             // --- Recherche ---
             Spacer(Modifier.height(16.dp))
             SectionTitle(tr("settings.searchSection"))
@@ -551,6 +563,13 @@ private fun EditorSettings(state: ZetteliumAppState) {
                 decimals = 0,
                 onValueChange = { state.updateConfig { c -> c.copy(previewHeadingSpacing = it) } },
             )
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.previewLinkTitles,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(previewLinkTitles = checked) } },
+                )
+                Text(tr("settings.previewLinkTitles"))
+            }
 }
 
 @Composable

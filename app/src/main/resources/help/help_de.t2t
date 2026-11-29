@@ -14,7 +14,8 @@ Ein **Repository** ist ein Ordner auf deinem Datenträger. Jede **Notiz** ist ei
 - Die Diskette speichert ({{save}}). Ein Sternchen am Titel zeigt ungespeicherte Änderungen an.
 - Das Auge schaltet die Vorschau um. Dort lassen sich Kontrollkästchen anklicken.
 - Rechtsklick in den Text: Überschriften, fett, kursiv, Listen, Einrückung, Datum, Berechnung.
-- Menü ⋮: rückgängig, wiederholen, suchen, IDs und Links, Favorit, umbenennen, Plugins, Verschlüsselung, Sicherungen, Einstellungen, Hilfe.
+- Menü ⋮: rückgängig, wiederholen, suchen, Zettelkasten (ID und Links), Plugins, Wartung (umbenennen, Sicherungen, Favorit, Verschlüsselung), Einstellungen, Hilfe.
+- Einstellungen, "Bevorzugtes Markup": mit Markdown schreibt das Rechtsklick-Menü ``# Titel``, ``*kursiv*``, ``~~durchgestrichen~~`` und ``<!-- Kommentar -->``. Die Vorschau folgt derselben Wahl: txt2tags-Zeichen (``= Titel =``, ``//``, ``--``, ``%``) werden dann nicht mehr ausgewertet.
 
 = Syntax =
 
@@ -33,11 +34,13 @@ Ein Codeblock steht zwischen drei Backticks.
 
 = Zettelkasten =
 
-- Eine **ID** kennzeichnet eine Notiz auch nach dem Umbenennen. Menü ⋮, "ID einfügen" ({{insert_id}}).
-- Menü ⋮, "Link einfügen" ({{insert_link}}). Der Link zeigt auf die ID der gewählten Notiz.
+- Eine **ID** kennzeichnet eine Notiz auch nach dem Umbenennen. Menü ⋮, Zettelkasten, "ID einfügen" ({{insert_id}}).
+- Menü ⋮, Zettelkasten, "Link einfügen" ({{insert_link}}). Der Link zeigt auf die ID der gewählten Notiz.
+- Menü ⋮, Zettelkasten, "Tag einfügen": einen vorhandenen Tag wählen (filterbar) oder einen neuen eingeben.
 - Einem Link folgen: Klick in der Vorschau oder Rechtsklick im Text. Langes Drücken in der Vorschau bietet einen neuen Tab an.
 - Das Baumsymbol zeigt die Notizen, die auf diese verweisen.
 - Nach dem Umbenennen bringt "Links reparieren" die Namen auf den neuesten Stand.
+- In der Vorschau steht der Titel der Ebene 1 der verlinkten Notiz vor dem Link (in den Einstellungen abschaltbar).
 
 = Rechnen =
 
@@ -54,10 +57,11 @@ Nach Name, Inhalt oder ``#tag``, außerdem Notizen ohne ID, in diesem Repository
 = Plugins =
 
 ``.js``-Dateien im Unterordner ``plugins/`` des Repositorys. Menü ⋮, "Plugins" listet sie auf ({{plugins}}). In den Einstellungen lassen sich die Plugins eines Repositorys mit allen anderen teilen.
+In der Plugin-Liste zeigen das Einstellungssymbol und dann "Online nach neuen Plugins suchen" die auf GitHub veröffentlichten Plugins und können sie installieren (Verbindung nötig; vorhandene Dateien werden nie ersetzt).
 
 = Sicherungen und Verschlüsselung =
 
-- "Sicherung erstellen" kopiert die gespeicherte Notiz in den Unterordner ``backups/``.
+- Wartung, "Sicherung erstellen" kopiert die gespeicherte Notiz in den Unterordner ``backups/``.
 - Die Verschlüsselung ist mit QOwnNotes kompatibel. Ein verlorenes Passwort lässt sich nicht wiederherstellen.
 
 = Tastenkürzel =

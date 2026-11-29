@@ -14,7 +14,8 @@ A **repository** is a folder on your disk. Each **note** is a text file: Zetteli
 - The floppy disk saves ({{save}}). An asterisk next to the title marks unsaved changes.
 - The eye toggles the preview. Checkboxes are clickable there.
 - Right-click the text: headings, bold, italic, lists, indentation, date, calculation.
-- ⋮ menu: undo, redo, search, IDs and links, favorite, rename, plugins, encryption, backups, settings, help.
+- ⋮ menu: undo, redo, search, Zettelkasten (ID and links), plugins, Maintenance (rename, backups, favorite, encryption), settings, help.
+- Settings, "Preferred markup": with Markdown, the right-click menu writes ``# title``, ``*italic*``, ``~~strike~~`` and ``<!-- comment -->``. The preview follows the same choice: txt2tags marks (``= title =``, ``//``, ``--``, ``%``) are then no longer interpreted.
 
 = Syntax =
 
@@ -33,11 +34,13 @@ A code block is surrounded by three backquotes.
 
 = Zettelkasten =
 
-- An **ID** identifies a note, even once renamed. ⋮ menu, "Insert an ID" ({{insert_id}}).
-- ⋮ menu, "Insert a link" ({{insert_link}}). The link points to the ID of the chosen note.
+- An **ID** identifies a note, even once renamed. ⋮ menu, Zettelkasten, "Insert an ID" ({{insert_id}}).
+- ⋮ menu, Zettelkasten, "Insert a link" ({{insert_link}}). The link points to the ID of the chosen note.
+- Menu ⋮, Zettelkasten, "Insert tag": pick an existing tag (filterable) or type a new one.
 - Follow a link: click it in the preview, or right-click it in the text. Holding it in the preview offers a new tab.
 - The tree icon shows the notes linking to this one.
 - After renaming notes, "Repair links" updates the names.
+- In the preview, the level 1 title of the linked note comes before the link (can be turned off in the settings).
 
 = Calculation =
 
@@ -54,10 +57,11 @@ By name, content or ``#tag``, plus notes without ID, in this repository or all o
 = Plugins =
 
 ``.js`` files placed in the ``plugins/`` subfolder of the repository. ⋮ menu, "Plugins" lists them ({{plugins}}). The settings can share the plugins of one repository with all the others.
+In "Plugins", the settings icon then "Search for new plugins online" lists the ones published on GitHub and can install them (needs a connection; an existing file is never replaced).
 
 = Backups and encryption =
 
-- "Create a backup" copies the saved note into the ``backups/`` subfolder.
+- Maintenance, "Create a backup" copies the saved note into the ``backups/`` subfolder.
 - Encryption is compatible with QOwnNotes. A lost password cannot be recovered.
 
 = Shortcuts =

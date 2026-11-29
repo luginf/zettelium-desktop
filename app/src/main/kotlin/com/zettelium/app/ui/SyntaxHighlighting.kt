@@ -10,6 +10,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.em
 import com.zettelium.app.parser.Txt2TagsRegexes
+import com.zettelium.app.parser.isCommentLine
 
 /**
  * Coloration syntaxique de l'éditeur — port de
@@ -43,10 +44,17 @@ private val MARKUP_REGEXES = listOf(
     Txt2TagsRegexes.fontStrike,
 )
 
+private val MARKDOWN_MARKUP_REGEXES = listOf(
+    Txt2TagsRegexes.fontBold,
+    Txt2TagsRegexes.markdownItalic,
+    Txt2TagsRegexes.fontUnderline,
+    Txt2TagsRegexes.markdownStrike,
+)
+
 /** Niveau du titre si la ligne est un titre txt2tags (`=`/`+`) ou markdown ATX, sinon `null`. */
-private fun headingLevel(line: String): Int? {
-    Txt2TagsRegexes.title.find(line)?.let { return it.groupValues[1].length }
-    Txt2TagsRegexes.numtitle.find(line)?.let { return it.groupValues[1].length }
+private fun headingLevel(line: String, markdown: Boolean): Int? {
+    Txt2TagsRegexes.title.takeUnless { markdown }?.find(line)?.let { return it.groupValues[1].length }
+    Txt2TagsRegexes.numtitle.takeUnless { markdown }?.find(line)?.let { return it.groupValues[1].length }
     Txt2TagsRegexes.markdownHeading.find(line)?.let { return it.groupValues[1].length }
     return null
 }
@@ -69,7 +77,7 @@ private fun codeBlockCloseFor(line: String): Regex? = when {
  * d'interprétation markdown/txt2tags à l'intérieur, cohérent avec l'aperçu qui traite déjà
  * tout `CodeBlock` comme du texte opaque.
  */
-fun computeSyntaxSpans(text: String): List<SyntaxSpan> {
+fun computeSyntaxSpans(text: String, markdown: Boolean = false): List<SyntaxSpan> {
     val spans = mutableListOf<SyntaxSpan>()
     var lineStart = 0
     var codeBlockClose: Regex? = null
@@ -88,12 +96,12 @@ fun computeSyntaxSpans(text: String): List<SyntaxSpan> {
                     !Txt2TagsRegexes.oneLineRaw.containsMatchIn(line) &&
                     !Txt2TagsRegexes.oneLineTagged.containsMatchIn(line)
                 ) {
-                    val isComment = line.startsWith("%")
-                    val level = if (isComment) null else headingLevel(line)
+                    val isComment = isCommentLine(line, markdown)
+                    val level = if (isComment) null else headingLevel(line, markdown)
                     when {
                         isComment -> spans.add(SyntaxSpan(lineStart, lineEnd, SyntaxSpanKind.COMMENT))
                         level != null -> spans.add(SyntaxSpan(lineStart, lineEnd, SyntaxSpanKind.HEADING, level))
-                        else -> for (regex in MARKUP_REGEXES) {
+                        else -> for (regex in if (markdown) MARKDOWN_MARKUP_REGEXES else MARKUP_REGEXES) {
                             for (m in regex.findAll(line)) {
                                 val ms = lineStart + m.range.first
                                 val me = (lineStart + m.range.last + 1).coerceAtMost(text.length)
@@ -133,8 +141,8 @@ private fun headingSizeProportion(level: Int) = when (level) {
  * (visuellement le plus important) apparaissant de ce fait plus petit/tassé qu'un titre de
  * niveau 3, EXACTEMENT à l'envers de la hiérarchie voulue (bug rapporté par l'utilisateur).
  */
-fun maxHeadingSizeProportion(text: String): Float =
-    computeSyntaxSpans(text)
+fun maxHeadingSizeProportion(text: String, markdown: Boolean = false): Float =
+    computeSyntaxSpans(text, markdown)
         .filter { it.kind == SyntaxSpanKind.HEADING }
         .maxOfOrNull { headingSizeProportion(it.level) }
         ?: 1f
@@ -146,9 +154,10 @@ fun buildHighlightedAnnotatedString(
     headingColor: Color,
     commentColor: Color,
     markupColor: Color,
+    markdown: Boolean = false,
 ): AnnotatedString = buildAnnotatedString {
     append(text)
-    for (span in computeSyntaxSpans(text)) {
+    for (span in computeSyntaxSpans(text, markdown)) {
         val start = span.start.coerceIn(0, text.length)
         val end = span.end.coerceIn(0, text.length)
         if (start >= end) continue
@@ -174,7 +183,8 @@ class SyntaxHighlightTransformation(
     private val headingColor: Color,
     private val commentColor: Color,
     private val markupColor: Color,
+    private val markdown: Boolean = false,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText =
-        TransformedText(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor), OffsetMapping.Identity)
+        TransformedText(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor, markdown), OffsetMapping.Identity)
 }

@@ -112,6 +112,7 @@ private data class PreviewColors(
     val comment: Color,
     val codeBackground: Color,
     val tableBorder: Color,
+    val linkTitles: Map<String, String>,
 )
 
 /**
@@ -167,6 +168,8 @@ fun PreviewContent(
     onOpenTag: (String) -> Unit = {},
     style: PreviewStyle = PreviewStyle(),
     onLongPressZkLink: ((String) -> Unit)? = null,
+    // ID Zettelkasten -> titre de la note liée, affiché devant le lien.
+    linkTitles: Map<String, String> = emptyMap(),
 ) {
     val colors = PreviewColors(
         heading = theme?.heading ?: MaterialTheme.colorScheme.primary,
@@ -174,6 +177,7 @@ fun PreviewContent(
         comment = theme?.comment ?: MaterialTheme.colorScheme.onSurfaceVariant,
         codeBackground = theme?.codeBackground ?: MaterialTheme.colorScheme.surfaceVariant,
         tableBorder = theme?.tableBorder ?: MaterialTheme.colorScheme.outline,
+        linkTitles = linkTitles,
     )
     val background = theme?.background ?: MaterialTheme.colorScheme.background
     val contentColor = theme?.text ?: MaterialTheme.colorScheme.onSurface
@@ -496,6 +500,10 @@ private fun AnnotatedString.Builder.appendInlines(items: List<Inline>, colors: P
                 pop()
             }
             is ZkLink -> {
+                // Pas de "jardin - jardin" : titre omis s'il répète le nom affiché.
+                colors.linkTitles[inline.zkId]
+                    ?.takeUnless { it.equals(inline.target, true) || it.equals(inline.target.substringBeforeLast('.'), true) }
+                    ?.let { append("$it - ") }
                 pushStringAnnotation(ZK_LINK_TAG, inline.zkId)
                 pushStyle(SpanStyle(color = colors.link, textDecoration = TextDecoration.Underline))
                 append(inline.target)

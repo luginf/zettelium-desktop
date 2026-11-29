@@ -1,5 +1,9 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.filled._123
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -91,6 +96,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.zettelium.app.parser.levelOneTitle
 import com.zettelium.app.data.Note
 import com.zettelium.app.data.storage.ExternalChangeDetector
 import com.zettelium.app.data.storage.FileRepositoryAccess
@@ -161,6 +167,8 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     var showBacklinks by remember { mutableStateOf(false) }
     var showToc by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    // Sous-menu affiché dans le menu "⋮" : null (menu principal), "maintenance" ou "zettelkasten".
+    var overflowPage by remember { mutableStateOf<String?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showEncryptDialog by remember { mutableStateOf(false) }
     var showDecryptConfirm by remember { mutableStateOf(false) }
@@ -176,6 +184,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val scope = rememberCoroutineScope()
     var showBackupRestore by remember { mutableStateOf(false) }
     var showPluginRun by remember { mutableStateOf(false) }
+    var tagPickerTags by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
     var pluginEntries by remember { mutableStateOf<List<PluginEntry>>(emptyList()) }
     var pluginChoicePending by remember { mutableStateOf<Pair<PluginEntry, List<PluginChoice>>?>(null) }
     var pluginDisplay by remember { mutableStateOf<PluginOutcome.Display?>(null) }
@@ -553,6 +562,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
 
     fun editorContextMenuItems(): List<ContextMenuItem> {
+        val markdown = state.config.markupPreference == "markdown"
         val text = textFieldValue.text
         val sel = textFieldValue.selection
         val items = mutableListOf<ContextMenuItem>()
@@ -570,14 +580,14 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 }
             }
         }
-        items += ContextMenuItem(tr("editor.formatHeading1")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1) } }
-        items += ContextMenuItem(tr("editor.formatHeading2")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2) } }
-        items += ContextMenuItem(tr("editor.formatHeading3")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3) } }
+        items += ContextMenuItem(tr("editor.formatHeading1")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } }
+        items += ContextMenuItem(tr("editor.formatHeading2")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } }
+        items += ContextMenuItem(tr("editor.formatHeading3")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3, markdown) } }
         items += ContextMenuItem(tr("editor.formatBold")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "**") } }
-        items += ContextMenuItem(tr("editor.formatItalic")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "//") } }
+        items += ContextMenuItem(tr("editor.formatItalic")) { applyFormatting { t, s, e -> EditorFormatting.toggleItalic(t, s, e, markdown) } }
         items += ContextMenuItem(tr("editor.formatUnderline")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "__") } }
-        items += ContextMenuItem(tr("editor.formatStrikethrough")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "--") } }
-        items += ContextMenuItem(tr("editor.formatComment")) { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "% ") } }
+        items += ContextMenuItem(tr("editor.formatStrikethrough")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, if (markdown) "~~" else "--") } }
+        items += ContextMenuItem(tr("editor.formatComment")) { applyFormatting { t, s, e -> EditorFormatting.toggleComment(t, s, e, markdown) } }
         items += ContextMenuItem(tr("editor.formatList")) { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- ") } }
         items += ContextMenuItem(tr("editor.formatChecklist")) { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- [ ] ") } }
         items += ContextMenuItem(tr("editor.formatIndent")) { applyFormatting { t, s, e -> EditorFormatting.indentListLines(t, s, e) } }
@@ -690,7 +700,8 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         textFieldValue = textFieldValue.copy(selection = TextRange(start, start + searchQuery.length))
     }
 
-    val blocks = remember(textFieldValue.text) { runCatching { Txt2TagsParser.parse(textFieldValue.text, keepBlankLines = true) }.getOrDefault(emptyList()) }
+    val markdown = state.config.markupPreference == "markdown"
+    val blocks = remember(textFieldValue.text, markdown) { runCatching { Txt2TagsParser.parse(textFieldValue.text, keepBlankLines = true, markdown = markdown) }.getOrDefault(emptyList()) }
     val checklistIndices = remember(blocks) { Txt2TagsChecklist.assignIndices(blocks) }
 
     fun toggleChecklistItem(index: Int) {
@@ -703,7 +714,24 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // correspondre l'index d'une entrée de TOC à l'index de son bloc `Heading` dans `blocks`
     // (même ordre garanti par construction : même détection, même document), pour faire
     // défiler l'aperçu jusqu'au bon bloc, même mécanisme qu'Android (`EditorScreen.kt`).
-    val tocEntries = remember(textFieldValue.text) { runCatching { Txt2TagsToc.build(textFieldValue.text) }.getOrDefault(emptyList()) }
+    val tocEntries = remember(textFieldValue.text, markdown) { runCatching { Txt2TagsToc.build(textFieldValue.text, markdown) }.getOrDefault(emptyList()) }
+    val linkIds = remember(textFieldValue.text) { ZettelkastenLinks.findLinks(textFieldValue.text).map { it.zkId }.toSet() }
+    var linkTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(linkIds, previewMode, config.previewLinkTitles, markdown) {
+        if (!previewMode || !config.previewLinkTitles || linkIds.isEmpty()) {
+            linkTitles = emptyMap()
+            return@LaunchedEffect
+        }
+        state.ensureIndexedAsync(repo)
+        // Titres de niveau 1 des notes liées, lus sur le disque.
+        linkTitles = withContext(Dispatchers.IO) {
+            linkIds.mapNotNull { zkId ->
+                val note = state.indexer.findByZkId(repo.id, zkId) ?: return@mapNotNull null
+                runCatching { levelOneTitle(FileRepositoryAccess.readNote(File(root, note.path)), markdown) }
+                    .getOrNull()?.let { zkId to it }
+            }.toMap()
+        }
+    }
     val headingBlockIndices = remember(blocks) { blocks.withIndex().filter { it.value is Heading }.map { it.index } }
     val coroutineScope = rememberCoroutineScope()
 
@@ -780,14 +808,14 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val commentColor = hexColor(if (isDarkTheme) scheme.comment else scheme.commentAlt)
     val markupColor = hexColor(if (isDarkTheme) scheme.markup else scheme.markupAlt)
 
-    val transformation = remember(headingColor, commentColor, markupColor) {
-        SyntaxHighlightTransformation(headingColor, commentColor, markupColor)
+    val transformation = remember(headingColor, commentColor, markupColor, markdown) {
+        SyntaxHighlightTransformation(headingColor, commentColor, markupColor, markdown)
     }
     // Voir doc de `maxHeadingSizeProportion` : sans ce plancher, une `lineHeight` calculée
     // seulement depuis `editorFontSize`/`editorLineSpacing` compresserait un titre de niveau 1
     // (le plus gros, `1.5em`) plus qu'un titre de niveau 3 — le bug de rendu rapporté
     // ("titres de niveau supérieur plus petits que les titres inférieurs").
-    val headingSizeMultiplier = remember(textFieldValue.text) { maxHeadingSizeProportion(textFieldValue.text) }
+    val headingSizeMultiplier = remember(textFieldValue.text, markdown) { maxHeadingSizeProportion(textFieldValue.text, markdown) }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -843,7 +871,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     Icon(Icons.Filled.Save, contentDescription = tr("editor.save"))
                 }
                 Box {
-                    TipIconButton(tr("editor.moreActions"), onClick = { showOverflowMenu = true }) {
+                    TipIconButton(tr("editor.moreActions"), onClick = { overflowPage = null; showOverflowMenu = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = tr("editor.moreActions"))
                     }
                     // Mise en forme (titres/gras/.../évaluer) retirée de ce menu (retour
@@ -854,40 +882,17 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     // même principe qu'Android (menu contextuel natif `ActionMode` sur une
                     // sélection, distinct du menu "Plus d'actions" de la barre d'appli).
                     DropdownMenu(expanded = showOverflowMenu, onDismissRequest = { showOverflowMenu = false }) {
-                        if (!previewMode) {
+                        if (overflowPage == "zettelkasten") {
                             DropdownMenuItem(
-                                text = { Text(tr("editor.undo")) },
-                                leadingIcon = { Icon(Icons.Filled.Undo, contentDescription = null) },
-                                onClick = { showOverflowMenu = false; undo() },
-                                enabled = undoStackHolder.value?.canUndo == true,
+                                text = { Text(tr("settings.zettelkastenSection"), style = MaterialTheme.typography.titleSmall) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
+                                onClick = { overflowPage = null },
                             )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.redo")) },
-                                leadingIcon = { Icon(Icons.Filled.Redo, contentDescription = null) },
-                                onClick = { showOverflowMenu = false; redo() },
-                                enabled = undoStackHolder.value?.canRedo == true,
-                            )
-                        }
-                        // Recherche aussi en aperçu : repasse alors en édition puis ouvre la barre.
-                        DropdownMenuItem(
-                            text = { Text(tr("editor.search")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.SEARCH) },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                if (previewMode) {
-                                    state.updateConfig { it.copy(previewModeEnabled = false) }
-                                    showSearch = true
-                                } else {
-                                    showSearch = !showSearch
-                                }
-                            },
-                        )
-                        if (!previewMode) {
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(tr("editor.insertId")) },
                                 trailingIcon = { ShortcutHint(state, ShortcutAction.INSERT_ID) },
-                                leadingIcon = { Icon(Icons.Filled.Numbers, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Filled._123, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
                                     insertAtCursor(ZettelkastenLinks.generateId(format = config.idGenerationFormat))
@@ -911,96 +916,148 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                     goToOwnId()
                                 },
                             )
-                        }
-                        HorizontalDivider()
-                        val isFavorite = NoteFavoritesStore.isFavorite(config.favorites, repo.id, screen.relativePath)
-                        DropdownMenuItem(
-                            text = { Text(tr(if (isFavorite) "browser.unfavorite" else "browser.favorite")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.FAVORITE) },
-                            leadingIcon = {
-                                Icon(if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null)
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                state.toggleFavorite(repo.id, screen.relativePath)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("editor.renameNote")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.RENAME) },
-                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                showRenameDialog = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("editor.plugins")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.PLUGINS) },
-                            leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                loadPlugins()
-                                showPluginRun = true
-                            },
-                        )
-                        // Chiffrement façon QOwnNotes : l'action proposée dépend de l'état courant.
-                        if (!isEncrypted) {
                             DropdownMenuItem(
-                                text = { Text(tr("editor.encryptNote")) },
-                                leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                                text = { Text(tr("editor.insertTag")) },
+                                leadingIcon = { Icon(Icons.Filled.Numbers, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
-                                    showEncryptDialog = true
+                                    scope.launch {
+                                        state.ensureIndexedAsync(repo)
+                                        tagPickerTags = state.indexer.tagCounts(listOf(repo))
+                                    }
                                 },
                             )
+                        } else if (overflowPage == "maintenance") {
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.maintenance"), style = MaterialTheme.typography.titleSmall) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
+                                onClick = { overflowPage = null },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.renameNote")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.RENAME) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showRenameDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.createBackup")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.CREATE_BACKUP) },
+                                leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    createBackup()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.restoreBackup")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.RESTORE_BACKUP) },
+                                leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showBackupRestore = true
+                                },
+                            )
+                            val isFavorite = NoteFavoritesStore.isFavorite(config.favorites, repo.id, screen.relativePath)
+                            DropdownMenuItem(
+                                text = { Text(tr(if (isFavorite) "browser.unfavorite" else "browser.favorite")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.FAVORITE) },
+                                leadingIcon = {
+                                    Icon(if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    state.toggleFavorite(repo.id, screen.relativePath)
+                                },
+                            )
+                            // Chiffrement façon QOwnNotes : l'action proposée dépend de l'état courant.
+                            if (!isEncrypted) {
+                                DropdownMenuItem(
+                                    text = { Text(tr("editor.encryptNote")) },
+                                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showEncryptDialog = true
+                                    },
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text(tr("editor.decryptNote")) },
+                                    leadingIcon = { Icon(Icons.Filled.LockOpen, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showDecryptConfirm = true
+                                    },
+                                )
+                            }
                         } else {
+                            if (!previewMode) {
+                                DropdownMenuItem(
+                                    text = { Text(tr("editor.undo")) },
+                                    leadingIcon = { Icon(Icons.Filled.Undo, contentDescription = null) },
+                                    onClick = { showOverflowMenu = false; undo() },
+                                    enabled = undoStackHolder.value?.canUndo == true,
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(tr("editor.redo")) },
+                                    leadingIcon = { Icon(Icons.Filled.Redo, contentDescription = null) },
+                                    onClick = { showOverflowMenu = false; redo() },
+                                    enabled = undoStackHolder.value?.canRedo == true,
+                                )
+                            }
+                            // Recherche aussi en aperçu : repasse alors en édition puis ouvre la barre.
                             DropdownMenuItem(
-                                text = { Text(tr("editor.decryptNote")) },
-                                leadingIcon = { Icon(Icons.Filled.LockOpen, contentDescription = null) },
+                                text = { Text(tr("editor.search")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.SEARCH) },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                 onClick = {
                                     showOverflowMenu = false
-                                    showDecryptConfirm = true
+                                    if (previewMode) {
+                                        state.updateConfig { it.copy(previewModeEnabled = false) }
+                                        showSearch = true
+                                    } else {
+                                        showSearch = !showSearch
+                                    }
+                                },
+                            )
+                            if (!previewMode) {
+                                SubMenuEntry(tr("settings.zettelkastenSection"), Icons.Filled.Numbers) { overflowPage = "zettelkasten" }
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.plugins")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.PLUGINS) },
+                                leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    loadPlugins()
+                                    showPluginRun = true
+                                },
+                            )
+                            SubMenuEntry(tr("editor.maintenance"), Icons.Filled.Handyman) { overflowPage = "maintenance" }
+                            // Réglages depuis n'importe quelle note ; "retour" y ramène ici (la note
+                            // est rouverte depuis le disque, d'où la confirmation si modifiée).
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.settings")) },
+                                trailingIcon = { ShortcutHint(state, ShortcutAction.SETTINGS) },
+                                leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    requestLeave { state.openSettings(screen) }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("help.title")) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    requestLeave { state.openHelp(screen) }
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(tr("editor.createBackup")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.CREATE_BACKUP) },
-                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                createBackup()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("editor.restoreBackup")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.RESTORE_BACKUP) },
-                            leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                showBackupRestore = true
-                            },
-                        )
-                        // Réglages depuis n'importe quelle note ; "retour" y ramène ici (la note
-                        // est rouverte depuis le disque, d'où la confirmation si modifiée).
-                        DropdownMenuItem(
-                            text = { Text(tr("editor.settings")) },
-                            trailingIcon = { ShortcutHint(state, ShortcutAction.SETTINGS) },
-                            leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                requestLeave { state.openSettings(screen) }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(tr("help.title")) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
-                            onClick = {
-                                showOverflowMenu = false
-                                requestLeave { state.openHelp(screen) }
-                            },
-                        )
                     }
                 }
             }
@@ -1083,6 +1140,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     listState = previewListState,
                     onOpenTag = { tag -> requestLeave { state.screen = Screen.Search(repo.id, SearchMode.TAG, tag) } },
                     onLongPressZkLink = { zkId -> pendingLinkChoice = zkId },
+                    linkTitles = linkTitles,
                 )
             } else {
                 val editorScroll = rememberScrollState(0)
@@ -1264,7 +1322,25 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 state.updateConfig { it.copy(pluginColors = if (hex == null) it.pluginColors - plugin.file.name else it.pluginColors + (plugin.file.name to hex)) }
             },
             onSelect = { selectPlugin(it) },
+            // Dépôt de greffons partagés s'il y en a un, sinon le dépôt courant.
+            onInstall = { plugin ->
+                val shared = config.globalPluginsRepositoryId?.let { state.repositoryById(it) }
+                val target = shared?.let { File(it.rootPath) } ?: root
+                FileRepositoryAccess.installPlugin(target, plugin.fileName, plugin.source).also { if (it) loadPlugins() }
+            },
             onDismiss = { showPluginRun = false },
+        )
+    }
+
+    tagPickerTags?.let { tags ->
+        TagPickerDialog(
+            tags = tags,
+            onPick = { name ->
+                tagPickerTags = null
+                val sel = textFieldValue.selection
+                insertAtCursor(EditorFormatting.tagInsertion(textFieldValue.text, sel.min, sel.max, name))
+            },
+            onDismiss = { tagPickerTags = null },
         )
     }
 
@@ -1443,4 +1519,15 @@ private fun ShortcutHint(state: ZetteliumAppState, action: ShortcutAction) {
     Shortcuts.chordFor(state.config.shortcuts, action)?.let {
         Text(it.label(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Entrée du menu "⋮" qui ouvre un sous-menu. */
+@Composable
+private fun SubMenuEntry(label: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        onClick = onClick,
+    )
 }

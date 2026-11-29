@@ -74,6 +74,8 @@ data class AppConfigState(
     val lastOpenedLine: Int = 0,
     /** Au lancement : `"last_note"`, `"last_repo"` ou `"home"`. */
     val startupMode: String = "last_note",
+    /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
+    val markupPreference: String = "txt2tags",
     /** Dernier dépôt affiché (navigateur ou note). */
     val lastRepositoryId: String? = null,
     /** Onglets de notes ouverts, un par entrée `idDépôt\tchemin` (l'actif = la note ouverte à l'écran). */
@@ -95,6 +97,8 @@ data class AppConfigState(
     val previewTextIndent: Float = 0f,
     /** Espace sous un titre, avant le texte qui suit. */
     val previewHeadingSpacing: Float = 8f,
+    /** Titre de la note liée devant un lien Zettelkasten. */
+    val previewLinkTitles: Boolean = true,
 )
 
 object AppConfig {
@@ -122,6 +126,7 @@ object AppConfig {
     private const val KEY_LAST_OPENED_LINE = "last_opened_line"
     private const val KEY_OPEN_TABS = "open_tabs"
     private const val KEY_STARTUP_MODE = "startup_mode"
+    private const val KEY_MARKUP = "markup_preference"
     private const val KEY_LAST_REPO = "last_repository_id"
     private const val KEY_DISABLED_PLUGINS = "disabled_plugins"
     private const val KEY_PLUGIN_ORDER = "plugin_order"
@@ -135,6 +140,7 @@ object AppConfig {
     private const val KEY_PREVIEW_MARGIN_H = "preview_margin_horizontal_dp"
     private const val KEY_PREVIEW_TEXT_INDENT = "preview_text_indent_dp"
     private const val KEY_PREVIEW_HEADING_SPACING = "preview_heading_spacing_dp"
+    private const val KEY_PREVIEW_LINK_TITLES = "preview_link_titles"
 
     fun configDir(): File {
         val appData = System.getenv("APPDATA")
@@ -163,6 +169,7 @@ object AppConfig {
             idGenerationFormat = if (hasOldIdDefaults(map)) AppConfigState().idGenerationFormat
                 else map[KEY_ID_FORMAT]?.ifBlank { null } ?: AppConfigState().idGenerationFormat,
             startupMode = map[KEY_STARTUP_MODE]?.ifBlank { null } ?: "last_note",
+            markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
             noteSortFavoritesFirst = map[KEY_SORT_FAVORITES_FIRST]?.toBooleanStrictOrNull() ?: false,
@@ -194,6 +201,7 @@ object AppConfig {
             previewMarginHorizontal = map[KEY_PREVIEW_MARGIN_H]?.toFloatOrNull() ?: AppConfigState().previewMarginHorizontal,
             previewTextIndent = map[KEY_PREVIEW_TEXT_INDENT]?.toFloatOrNull() ?: AppConfigState().previewTextIndent,
             previewHeadingSpacing = map[KEY_PREVIEW_HEADING_SPACING]?.toFloatOrNull() ?: AppConfigState().previewHeadingSpacing,
+            previewLinkTitles = map[KEY_PREVIEW_LINK_TITLES]?.toBooleanStrictOrNull() ?: true,
         )
     }
 
@@ -231,6 +239,7 @@ object AppConfig {
             KEY_LAST_OPENED_LINE to state.lastOpenedLine.toString(),
             KEY_OPEN_TABS to state.openTabs.joinToString("\n"),
             KEY_STARTUP_MODE to state.startupMode,
+            KEY_MARKUP to state.markupPreference,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to state.searchAccentSensitive.toString(),
             KEY_SHORTCUTS to state.shortcuts.entries.joinToString("\n") { it.key + "\t" + it.value },
@@ -241,6 +250,7 @@ object AppConfig {
             KEY_PREVIEW_MARGIN_H to state.previewMarginHorizontal.toString(),
             KEY_PREVIEW_TEXT_INDENT to state.previewTextIndent.toString(),
             KEY_PREVIEW_HEADING_SPACING to state.previewHeadingSpacing.toString(),
+            KEY_PREVIEW_LINK_TITLES to state.previewLinkTitles.toString(),
         )
         configFile(dir).writeText(IniConfigStore.write(map), Charsets.UTF_8)
     }
@@ -342,6 +352,7 @@ object DurableConfigStore {
                 "preview_margin_horizontal_dp" to state.previewMarginHorizontal.toString(),
                 "preview_text_indent_dp" to state.previewTextIndent.toString(),
                 "preview_heading_spacing_dp" to state.previewHeadingSpacing.toString(),
+                "preview_link_titles" to state.previewLinkTitles.toString(),
             )
             File(primaryRepoRoot, FILE_NAME).writeText(IniConfigStore.write(map), Charsets.UTF_8)
         }

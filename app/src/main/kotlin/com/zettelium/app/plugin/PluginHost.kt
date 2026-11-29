@@ -50,6 +50,8 @@ private const val NAME_SCRIPT = """
 })
 """
 
+private val DESCRIPTION_SCRIPT = NAME_SCRIPT.replace("Plugin.name", "Plugin.description")
+
 // Moteur GraalJS (org.graalvm.polyglot:js), une instance par appel, jamais réutilisée —
 // même principe qu'Android/web. allowAllAccess(false) : aucune capacité hôte (réseau,
 // fichiers, JVM), même isolation que QuickJS côté Android.
@@ -86,10 +88,15 @@ object PluginHost {
     }
 
     // Plugin.name pour le menu "Greffons" (repli sur le nom de fichier côté appelant).
-    fun readName(source: String, lang: String = "en"): String? = try {
+    fun readName(source: String, lang: String = "en"): String? = readText(source, NAME_SCRIPT, lang)
+
+    // Plugin.description, affichée par la recherche en ligne.
+    fun readDescription(source: String, lang: String = "en"): String? = readText(source, DESCRIPTION_SCRIPT, lang)
+
+    private fun readText(source: String, script: String, lang: String): String? = try {
         newContext().use { context ->
             context.eval("js", source)
-            val name = context.eval("js", NAME_SCRIPT).execute(lang)
+            val name = context.eval("js", script).execute(lang)
             if (name.isString) name.asString().trim().ifBlank { null } else null
         }
     } catch (e: Exception) {

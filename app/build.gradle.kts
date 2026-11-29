@@ -82,7 +82,7 @@ compose.desktop {
             packageVersion = "1.0.0"
             // Le runtime jlink allégé n'inclut pas `jdk.unsupported` (`sun.misc.Unsafe`) : GraalJS/
             // Truffle (greffons) plantait avec NoClassDefFoundError. Les autres sont requis par Truffle.
-            modules("jdk.unsupported", "java.logging", "java.management", "jdk.management")
+            modules("jdk.unsupported", "java.logging", "java.management", "jdk.management", "jdk.crypto.ec")
         }
     }
 }

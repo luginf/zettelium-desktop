@@ -27,13 +27,15 @@ package com.zettelium.app.parser
 object Txt2TagsParser {
     /** [keepBlankLines] : l'aperçu veut CHAQUE ligne vide (en `BlankLines`) ; sinon seules les
      *  lignes vides au-delà de la première sont conservées (la première sépare deux blocs). */
-    fun parse(source: String, keepBlankLines: Boolean = false): List<Block> =
-        Session(keepBlankLines).run { parse(source) }
+    /** [markdown] : titres `#` et commentaires `<!-- -->` seulement, sans les `=`, `+`, `%` de
+     *  txt2tags ; sinon txt2tags (titres `#` compris, extension Zettelium). */
+    fun parse(source: String, keepBlankLines: Boolean = false, markdown: Boolean = false): List<Block> =
+        Session(keepBlankLines, markdown).run { parse(source) }
 
     /** Même résultat que `extractTitle(parse(source), fallback)`, sans analyser toute la note :
      *  arrêt au premier titre, un seul paragraphe analysé (indexation bien plus rapide). */
     fun title(source: String, fallback: String): String =
-        extractTitle(Session(false, titleOnly = true).run { parse(source) }, fallback)
+        extractTitle(Session(false, markdown = false, titleOnly = true).run { parse(source) }, fallback)
 
     private class OpenList(
         val indent: Int,
@@ -46,7 +48,11 @@ object Txt2TagsParser {
         val children = mutableListOf<Block>()
     }
 
-    private class Session(private val keepBlankLines: Boolean, private val titleOnly: Boolean = false) {
+    private class Session(
+        private val keepBlankLines: Boolean,
+        private val markdown: Boolean,
+        private val titleOnly: Boolean = false,
+    ) {
         private var hasHeading = false
         private var hasParagraph = false
         private val blocks = mutableListOf<Block>()
@@ -71,7 +77,7 @@ object Txt2TagsParser {
                     blankRun = 0
                 }
 
-                if (Txt2TagsRegexes.blockCommentOpen.matches(line)) {
+                if (!markdown && Txt2TagsRegexes.blockCommentOpen.matches(line)) {
                     closeEverything()
                     val (collected, next) = consumeBlock(lines, i, Txt2TagsRegexes.blockCommentClose)
                     blocks.add(Comment(collected))
@@ -128,7 +134,7 @@ object Txt2TagsParser {
                     continue
                 }
 
-                if (line.startsWith("%")) {
+                if (isCommentLine(line, markdown)) {
                     flushParagraph()
                     closeAllLists()
                     closeTable()
@@ -195,7 +201,7 @@ object Txt2TagsParser {
             val text = paragraphLines.joinToString(" ")
             paragraphLines = mutableListOf()
             if (titleOnly && hasParagraph) return
-            val inlines = Txt2TagsInline.parse(text)
+            val inlines = Txt2TagsInline.parse(text, markdown = markdown)
             if (plainText(inlines).isNotBlank()) hasParagraph = true
             blocks.add(Paragraph(inlines))
         }
@@ -271,23 +277,23 @@ object Txt2TagsParser {
                 listStack.add(OpenList(indent, ordered, isDef, mutableListOf()))
             }
 
-            listStack.last().items.add(ItemBuilder(Txt2TagsInline.parse(content.trim())))
+            listStack.last().items.add(ItemBuilder(Txt2TagsInline.parse(content.trim(), markdown = markdown)))
             return true
         }
 
         private fun matchHeading(line: String): Heading? {
-            Txt2TagsRegexes.title.find(line)?.let { m ->
+            Txt2TagsRegexes.title.takeUnless { markdown }?.find(line)?.let { m ->
                 return Heading(
                     level = m.groupValues[1].length,
-                    inlines = Txt2TagsInline.parse(m.groupValues[2].trim()),
+                    inlines = Txt2TagsInline.parse(m.groupValues[2].trim(), markdown = markdown),
                     label = m.groupValues[3].ifEmpty { null },
                     numbered = true,
                 )
             }
-            Txt2TagsRegexes.numtitle.find(line)?.let { m ->
+            Txt2TagsRegexes.numtitle.takeUnless { markdown }?.find(line)?.let { m ->
                 return Heading(
                     level = m.groupValues[1].length,
-                    inlines = Txt2TagsInline.parse(m.groupValues[2].trim()),
+                    inlines = Txt2TagsInline.parse(m.groupValues[2].trim(), markdown = markdown),
                     label = m.groupValues[3].ifEmpty { null },
                     numbered = false,
                 )
@@ -295,7 +301,7 @@ object Txt2TagsParser {
             Txt2TagsRegexes.markdownHeading.find(line)?.let { m ->
                 return Heading(
                     level = m.groupValues[1].length,
-                    inlines = Txt2TagsInline.parse(m.groupValues[2].trim()),
+                    inlines = Txt2TagsInline.parse(m.groupValues[2].trim(), markdown = markdown),
                     label = null,
                     numbered = true,
                 )
@@ -311,7 +317,7 @@ object Txt2TagsParser {
             line = line.removePrefix(" ").trim()
             if (line.endsWith("|")) line = line.removeSuffix("|").trim()
             val cellTexts = if (line.isEmpty()) emptyList() else line.split(" | ")
-            val cells = cellTexts.map { TableCell(Txt2TagsInline.parse(it.trim())) }
+            val cells = cellTexts.map { TableCell(Txt2TagsInline.parse(it.trim(), markdown = markdown)) }
             return TableRow(cells, isHeader)
         }
 
@@ -327,3 +333,7 @@ object Txt2TagsParser {
         }
     }
 }
+
+/** Ligne de commentaire dans la syntaxe préférée. */
+fun isCommentLine(line: String, markdown: Boolean): Boolean =
+    if (markdown) Txt2TagsRegexes.htmlCommentLine.matches(line) else line.startsWith("%")

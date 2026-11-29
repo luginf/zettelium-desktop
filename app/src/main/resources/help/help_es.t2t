@@ -14,7 +14,8 @@ Un **repositorio** es una carpeta de tu disco. Cada **nota** es un archivo de te
 - El disquete guarda ({{save}}). Un asterisco junto al título indica cambios sin guardar.
 - El ojo alterna la vista previa. Allí se pueden marcar las casillas.
 - Clic derecho en el texto: títulos, negrita, cursiva, listas, sangría, fecha, cálculo.
-- Menú ⋮: deshacer, rehacer, buscar, ID y enlaces, favorito, renombrar, complementos, cifrado, copias de seguridad, ajustes, ayuda.
+- Menú ⋮: deshacer, rehacer, buscar, Zettelkasten (ID y enlaces), complementos, Mantenimiento (renombrar, copias de seguridad, favorito, cifrado), ajustes, ayuda.
+- Ajustes, "Marcado preferido": con Markdown, el menú del clic derecho escribe ``# título``, ``*cursiva*``, ``~~tachado~~`` y ``<!-- comentario -->``. La vista previa sigue la misma elección: las marcas txt2tags (``= título =``, ``//``, ``--``, ``%``) dejan de interpretarse.
 
 = Sintaxis =
 
@@ -33,11 +34,13 @@ Un bloque de código va entre tres acentos graves.
 
 = Zettelkasten =
 
-- Un **ID** identifica una nota, aunque se renombre. Menú ⋮, "Insertar un ID" ({{insert_id}}).
-- Menú ⋮, "Insertar un enlace" ({{insert_link}}). El enlace apunta al ID de la nota elegida.
+- Un **ID** identifica una nota, aunque se renombre. Menú ⋮, Zettelkasten, "Insertar un ID" ({{insert_id}}).
+- Menú ⋮, Zettelkasten, "Insertar un enlace" ({{insert_link}}). El enlace apunta al ID de la nota elegida.
+- Menú ⋮, Zettelkasten, "Insertar etiqueta": elegir una etiqueta existente (con filtro) o escribir una nueva.
 - Seguir un enlace: clic en la vista previa o clic derecho en el texto. Mantener pulsado en la vista previa ofrece una pestaña nueva.
 - El icono de árbol muestra las notas que enlazan a esta.
 - Tras renombrar notas, "Reparar enlaces" actualiza los nombres.
+- En la vista previa, el título de nivel 1 de la nota enlazada precede al enlace (desactivable en los ajustes).
 
 = Cálculo =
 
@@ -54,10 +57,11 @@ Por nombre, contenido o ``#etiqueta``, y además las notas sin ID, en este repos
 = Complementos =
 
 Archivos ``.js`` en la subcarpeta ``plugins/`` del repositorio. Menú ⋮, "Complementos" los muestra ({{plugins}}). En los ajustes se pueden compartir los de un repositorio con todos los demás.
+En la lista de complementos, el icono de ajustes y luego "Buscar nuevos complementos en línea" muestra los publicados en GitHub y permite instalarlos (necesita conexión; nunca se reemplaza un archivo existente).
 
 = Copias de seguridad y cifrado =
 
-- "Crear una copia de seguridad" copia la nota guardada en la subcarpeta ``backups/``.
+- Mantenimiento, "Crear una copia de seguridad" copia la nota guardada en la subcarpeta ``backups/``.
 - El cifrado es compatible con QOwnNotes. Una contraseña perdida no se puede recuperar.
 
 = Atajos =
