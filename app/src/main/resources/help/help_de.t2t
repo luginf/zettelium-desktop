@@ -79,5 +79,7 @@ In der Plugin-Liste zeigen das Einstellungssymbol und dann "Online nach neuen Pl
 - Tab schließen: {{close_tab}}
 - Nächster Tab: {{next_tab}}
 - Vorheriger Tab: {{previous_tab}}
+- Vorschau: {{preview}}
+- Inhaltsverzeichnis: {{toc}}
 
 Ändern unter Einstellungen, "Tastenkürzel".

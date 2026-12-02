@@ -50,14 +50,26 @@ enum class ShortcutAction(val id: String, val labelKey: String, val default: Key
     INSERT_ID("insert_id", "editor.insertId"),
     INSERT_LINK("insert_link", "editor.insertLink"),
     GO_TO_ID("go_to_id", "editor.goToId"),
-    PREVIEW("preview", "editor.preview"),
-    TOC("toc", "editor.toc"),
+    PREVIEW("preview", "editor.preview", KeyChord(Key.P.keyCode, ctrl = true, shift = true)),
+    TOC("toc", "editor.toc", KeyChord(Key.F11.keyCode)),
     BACKLINKS("backlinks", "editor.backlinks"),
     FAVORITE("favorite", "browser.favorite"),
     RENAME("rename", "editor.renameNote"),
     CREATE_BACKUP("create_backup", "editor.createBackup"),
     RESTORE_BACKUP("restore_backup", "editor.restoreBackup"),
     SETTINGS("settings", "editor.settings"),
+}
+
+/**
+ * Variante modifiée (Ctrl+Maj+V, Ctrl+Alt+V...) d'une touche d'édition du champ de texte : Compose
+ * l'exécuterait comme la touche nue. À consommer, après avoir laissé un éventuel raccourci la prendre.
+ * Ctrl+Maj+Z reste le "rétablir" du champ ; Alt est ignoré sous Windows (AltGr = Ctrl+Alt).
+ */
+fun KeyChord.isNearMissOfEditKey(windows: Boolean = System.getProperty("os.name").startsWith("Windows")): Boolean {
+    if (!ctrl) return false
+    val k = Key(key)
+    val modified = shift || (alt && !windows)
+    return modified && k in setOf(Key.A, Key.C, Key.V, Key.X, Key.Y, Key.Z) && !(k == Key.Z && shift && !alt)
 }
 
 /** [overrides] : seuls les réglages modifiés ("" = aucun raccourci), les autres gardent leur défaut. */

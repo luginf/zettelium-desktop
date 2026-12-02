@@ -41,8 +41,7 @@ private val SCROLLBAR_GUTTER = 14.dp
 
 /** `LazyColumn` avec son ascenseur. */
 @Composable
-fun ScrollList(modifier: Modifier, content: LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
+fun ScrollList(modifier: Modifier, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
     Box(modifier) {
         LazyColumn(Modifier.fillMaxWidth().padding(end = SCROLLBAR_GUTTER), state = state, content = content)
         ListScrollbar(state)

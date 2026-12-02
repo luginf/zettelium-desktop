@@ -79,5 +79,7 @@ En la lista de complementos, el icono de ajustes y luego "Buscar nuevos compleme
 - Cerrar la pestaña: {{close_tab}}
 - Pestaña siguiente: {{next_tab}}
 - Pestaña anterior: {{previous_tab}}
+- Vista previa: {{preview}}
+- Tabla de contenido: {{toc}}
 
 Se cambian en Ajustes, "Atajos de teclado".

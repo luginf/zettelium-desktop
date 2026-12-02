@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -33,18 +34,22 @@ import java.util.Date
 @Composable
 fun BackupRestoreDialog(backups: List<File>, onRestore: (File) -> Unit, onDismiss: () -> Unit) {
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+val navigation = remember { ListNavigation() }
+    val listState = rememberLazyListState()
+    KeepSelectionVisible(navigation, listState)
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp)) {
+        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp).dialogListKeys(navigation, backups.size) { onRestore(backups[it]) }) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(tr("editor.backupRestoreTitle"), style = MaterialTheme.typography.titleMedium)
                 if (backups.isEmpty()) {
                     Text(tr("editor.backupRestoreEmpty"), modifier = Modifier.padding(top = 12.dp))
                 } else {
-                    ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp)) {
-                        items(backups, key = { it.absolutePath }) { backup ->
+                    ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp), listState) {
+                        itemsIndexed(backups, key = { _, b -> b.absolutePath }) { index, backup ->
                             ListItem(
                                 headlineContent = { Text(dateFormat.format(Date(backup.lastModified()))) },
                                 supportingContent = { Text(backup.name) },
+                                colors = rowColors(index == navigation.selected),
                                 modifier = Modifier.clickable { onRestore(backup) },
                             )
                         }

@@ -79,5 +79,7 @@ In "Plugins", the settings icon then "Search for new plugins online" lists the o
 - Close tab: {{close_tab}}
 - Next tab: {{next_tab}}
 - Previous tab: {{previous_tab}}
+- Preview: {{preview}}
+- Table of contents: {{toc}}
 
 Change them in Settings, "Keyboard shortcuts".

@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -67,6 +69,15 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
     // Confirmation avant retrait (gap Android round 43 comblé) : un tap malencontreux sur
     // l'icône ne retirait auparavant le dépôt de la liste sans AUCUNE confirmation.
     var removeTarget by remember { mutableStateOf<Repository?>(null) }
+    val repositories = state.config.repositories.sortedBy { it.order }
+    val navigation = remember { ListNavigation() }
+    DisposableEffect(Unit) {
+        state.listKeyHandler = { event ->
+            val shown = state.config.repositories.sortedBy { it.order }
+            navigation.handle(event, shown.size) { state.screen = Screen.Browser(shown[it].id) }
+        }
+        onDispose { state.listKeyHandler = null }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(
@@ -98,8 +109,10 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
         if (state.config.repositories.isEmpty()) {
             Text(tr("repo.empty"))
         } else {
-            ScrollList(Modifier.fillMaxSize()) {
-                items(state.config.repositories.sortedBy { it.order }) { repo ->
+            val listState = rememberLazyListState()
+            KeepSelectionVisible(navigation, listState)
+            ScrollList(Modifier.fillMaxSize(), listState) {
+                itemsIndexed(repositories) { index, repo ->
                     // Couleur/retrait consolidés dans un menu "⋮" (round "inventaire d'UI
                     // comparable", demande explicite de l'utilisateur) — mécanisme unifié avec
                     // Android (`RepositoryPickerScreen.kt`, même 2 entrées). Renommer reste une
@@ -110,6 +123,7 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(if (index == navigation.selected) rowSelectionColor() else Color.Transparent)
                             .padding(vertical = 4.dp)
                             .clickable { state.screen = Screen.Browser(repo.id) },
                         verticalAlignment = Alignment.CenterVertically,

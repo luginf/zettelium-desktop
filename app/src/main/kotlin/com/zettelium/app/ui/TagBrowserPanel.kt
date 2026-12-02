@@ -4,7 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
 import androidx.compose.material3.Card
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +31,11 @@ import com.zettelium.app.i18n.tr
  */
 @Composable
 fun TagBrowserPanel(tagCounts: List<Pair<String, Int>>, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    val navigation = remember { ListNavigation() }
+    val listState = rememberLazyListState()
+    KeepSelectionVisible(navigation, listState)
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 280.dp, max = 420.dp)) {
+        Card(modifier = Modifier.widthIn(min = 280.dp, max = 420.dp).dialogListKeys(navigation, tagCounts.size) { onSelect(tagCounts[it].first) }) {
             Text(
                 tr("search.tagsTitle"),
                 style = MaterialTheme.typography.titleMedium,
@@ -39,11 +44,12 @@ fun TagBrowserPanel(tagCounts: List<Pair<String, Int>>, onSelect: (String) -> Un
             if (tagCounts.isEmpty()) {
                 Text(tr("search.tagsEmpty"), modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else {
-                ScrollList(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    items(tagCounts, key = { it.first }) { (tag, count) ->
+                ScrollList(Modifier.fillMaxWidth().padding(bottom = 8.dp), listState) {
+                    itemsIndexed(tagCounts, key = { _, t -> t.first }) { index, (tag, count) ->
                         ListItem(
                             headlineContent = { Text("#$tag") },
                             trailingContent = { Text(count.toString()) },
+                            colors = rowColors(index == navigation.selected),
                             modifier = Modifier.clickable { onSelect(tag) },
                         )
                     }

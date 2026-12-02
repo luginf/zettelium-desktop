@@ -9,6 +9,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.ContextMenuDataProvider
@@ -143,7 +152,7 @@ import java.time.LocalDate
  * affiché, donc aucun risque de désynchronisation curseur/frappe (piège Android rounds
  * 15/19bis/20 — classe de problème qui n'existe pas avec ce mécanisme).
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val repo = state.repositoryById(screen.repositoryId)
@@ -853,7 +862,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             ShortcutAction.INSERT_LINK -> if (previewMode) handled = false else showLinkPicker = true
             ShortcutAction.GO_TO_ID -> if (previewMode) handled = false else goToOwnId()
             ShortcutAction.PREVIEW -> state.updateConfig { it.copy(previewModeEnabled = !it.previewModeEnabled) }
-            ShortcutAction.TOC -> if (tocEntries.isEmpty()) handled = false else showToc = true
+            ShortcutAction.TOC -> showToc = true
             ShortcutAction.BACKLINKS -> showBacklinks = true
             ShortcutAction.FAVORITE -> state.toggleFavorite(repo.id, screen.relativePath)
             ShortcutAction.RENAME -> showRenameDialog = true
@@ -1201,7 +1210,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     onValueChange = { searchField = it; searchQuery = it.text },
                     label = { Text(tr("editor.searchPlaceholder")) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                    modifier = Modifier.weight(1f).focusRequester(searchFocus).onPreviewKeyEvent {
+                        // Échap : ferme la recherche et revient au texte.
+                        (it.key == Key.Escape && it.type == KeyEventType.KeyDown).also { escape -> if (escape) showSearch = false }
+                    },
                 )
                 Text(
                     if (matches.isEmpty()) tr("editor.searchNoResults") else tr(
@@ -1273,6 +1285,17 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     }
                 }
                 var editorLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                // Curseur actif dès l'ouverture, sauf si la barre de recherche attend la frappe.
+                val editorFocus = remember { FocusRequester() }
+                LaunchedEffect(screen.relativePath, pendingUnlock, showSearch) {
+                    if (!showSearch && pendingUnlock == null) editorFocus.requestFocus()
+                }
+                LaunchedEffect(textFieldValue.selection, editorFocused) {
+                    val sel = textFieldValue.selection
+                    if (!editorFocused || sel.collapsed || sel.max > textFieldValue.text.length) return@LaunchedEffect
+                    delay(150) // pas à chaque pas d'un glisser
+                    PrimarySelection.current.write(textFieldValue.text.substring(sel.min, sel.max))
+                }
                 var viewportPx by remember { mutableStateOf(0) }
                 val padTopPx = with(LocalDensity.current) { config.editorMarginVertical.dp.roundToPx() }
                 // Garde le curseur visible (le BasicTextField ne fait pas défiler le conteneur parent) :
@@ -1321,7 +1344,21 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             ),
                             cursorBrush = SolidColor(textColor),
                             onTextLayout = { editorLayout = it },
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                            modifier = Modifier.fillMaxWidth().focusRequester(editorFocus)
+                                // Clic milieu : colle la sélection primaire à l'endroit cliqué.
+                                .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
+                                    if (event.button != PointerButton.Tertiary) return@onPointerEvent
+                                    val layout = editorLayout ?: return@onPointerEvent
+                                    val pasted = PrimarySelection.current.read()?.replace("\r\n", "\n")
+                                    if (pasted.isNullOrEmpty()) return@onPointerEvent
+                                    val change = event.changes.first()
+                                    change.consume()
+                                    val text = textFieldValue.text
+                                    val at = layout.getOffsetForPosition(change.position).coerceIn(0, text.length)
+                                    editorFocus.requestFocus()
+                                    applyNewText(text.substring(0, at) + pasted + text.substring(at), at + pasted.length)
+                                }
+                                .onFocusChanged { focus ->
                                 editorFocused = focus.isFocused
                                 val lost = collapsedFrom
                                 if (!focus.isFocused && lost != null && textFieldValue.selection.collapsed &&

@@ -20,7 +20,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.zettelium.app.i18n.tr
+import com.zettelium.app.ui.DialogKeys
 import com.zettelium.app.ui.KeyChord
+import com.zettelium.app.ui.isNearMissOfEditKey
 import com.zettelium.app.ui.ZetteliumApp
 import com.zettelium.app.ui.ZetteliumAppState
 import com.zettelium.app.ui.ZetteliumTheme
@@ -60,6 +62,12 @@ fun main() = application {
             val capture = appState.shortcutCapture
             if (event.type == KeyEventType.KeyDown) typed[0] = false
             if (capture == null) {
+                if (DialogKeys.handler?.invoke(event) == true) return@Window true
+                val chord = event.toChord()
+                if (event.type == KeyEventType.KeyDown && chord.isNearMissOfEditKey()) {
+                    if (appState.runShortcut(chord)) typed[0] = true
+                    return@Window true
+                }
                 // Alt+lettre produit aussi un caractère, qui écraserait l'effet du raccourci.
                 typed[0] && event.type == KeyEventType.Unknown
             } else {

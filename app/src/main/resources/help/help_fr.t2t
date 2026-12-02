@@ -79,5 +79,7 @@ Dans "Greffons", l'icône de réglage puis "Chercher de nouveaux greffons en lig
 - Fermer l'onglet : {{close_tab}}
 - Onglet suivant : {{next_tab}}
 - Onglet précédent : {{previous_tab}}
+- Aperçu : {{preview}}
+- Table des matières : {{toc}}
 
 Ils se modifient dans Réglages, "Raccourcis clavier".

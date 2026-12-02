@@ -18,7 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowBack
@@ -119,6 +129,42 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
         refresh()
     }
 
+    // Favoris en tête (dossiers d'abord, comme `listChildren`) ; tri stable.
+    val shown = if (state.config.noteSortFavoritesFirst) {
+        val (dirs, files) = children.partition { it.isDirectory }
+        dirs + files.sortedByDescending {
+            NoteFavoritesStore.isFavorite(state.config.favorites, repo.id, FileRepositoryAccess.relativePath(root, it.file))
+        }
+    } else children
+
+    fun open(child: FileRepositoryAccess.ChildEntry) {
+        if (child.isDirectory) {
+            state.screen = Screen.Browser(repo.id, FileRepositoryAccess.relativePath(root, child.file))
+        } else if (Attachments.isImageName(child.file.name)) {
+            imageShown = child.file
+        } else {
+            state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(root, child.file))
+        }
+    }
+
+    fun goUp() {
+        state.screen = if (screen.relativeDir.isEmpty()) Screen.RepositoryList
+        else Screen.Browser(repo.id, screen.relativeDir.substringBeforeLast('/', ""))
+    }
+
+    val navigation = remember(repo.id, screen.relativeDir) { ListNavigation() }
+    val currentShown by rememberUpdatedState(shown)
+    DisposableEffect(navigation) {
+        state.listKeyHandler = { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && !event.isCtrlPressed && !event.isAltPressed) {
+                goUp()
+                true
+            }
+            else navigation.handle(event, currentShown.size) { open(currentShown[it]) }
+        }
+        onDispose { state.listKeyHandler = null }
+    }
+
     fun repairLinks() {
         isRepairingLinks = true
         statusMessage = tr("browser.optionsRepairing")
@@ -135,14 +181,7 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TipIconButton(tr("browser.back"), onClick = {
-                if (screen.relativeDir.isEmpty()) {
-                    state.screen = Screen.RepositoryList
-                } else {
-                    val parent = screen.relativeDir.substringBeforeLast('/', "")
-                    state.screen = Screen.Browser(repo.id, parent)
-                }
-            }) {
+            TipIconButton(tr("browser.back"), onClick = { goUp() }) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = tr("browser.back"))
             }
             Spacer(Modifier.width(8.dp))
@@ -260,31 +299,16 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
         Spacer(Modifier.height(8.dp))
 
         val listState = rememberLazyListState()
+        KeepSelectionVisible(navigation, listState)
 Box(modifier = Modifier.fillMaxSize()) {
 LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
-            // Favoris en tête (dossiers d'abord, comme `listChildren`) ; tri stable.
-            val shown = if (state.config.noteSortFavoritesFirst) {
-                val (dirs, files) = children.partition { it.isDirectory }
-                dirs + files.sortedByDescending {
-                    NoteFavoritesStore.isFavorite(state.config.favorites, repo.id, FileRepositoryAccess.relativePath(root, it.file))
-                }
-            } else children
-            items(shown, key = { it.file.absolutePath }) { child ->
+            itemsIndexed(shown, key = { _, it -> it.file.absolutePath }) { index, child ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(if (index == navigation.selected) rowSelectionColor() else Color.Transparent)
                         .padding(vertical = 6.dp)
-                        .clickable {
-                            if (child.isDirectory) {
-                                val childRel = FileRepositoryAccess.relativePath(root, child.file)
-                                state.screen = Screen.Browser(repo.id, childRel)
-                            } else if (Attachments.isImageName(child.file.name)) {
-                                imageShown = child.file
-                            } else {
-                                val childRel = FileRepositoryAccess.relativePath(root, child.file)
-                                state.openNoteInTab(repo.id, childRel)
-                            }
-                        },
+                        .clickable { open(child) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(

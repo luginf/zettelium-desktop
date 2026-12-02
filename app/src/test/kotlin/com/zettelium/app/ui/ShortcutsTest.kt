@@ -69,4 +69,27 @@ class ShortcutsTest {
         assertEquals(0, dropIndex(listOf(100, 100, 100), 2, -220f))
         assertEquals(1, dropIndex(listOf(100, 100, 100), 1, 40f))
     }
+
+    @Test
+    fun defaultsForPreviewAndToc() {
+        assertEquals(KeyChord(Key.F11.keyCode), Shortcuts.chordFor(emptyMap(), ShortcutAction.TOC))
+        assertEquals(
+            KeyChord(Key.P.keyCode, ctrl = true, shift = true),
+            Shortcuts.chordFor(emptyMap(), ShortcutAction.PREVIEW),
+        )
+    }
+
+    @Test
+    fun nearMissOfEditKeys() {
+        fun miss(k: Key, ctrl: Boolean = true, alt: Boolean = false, shift: Boolean = false) =
+            KeyChord(k.keyCode, ctrl, alt, shift).isNearMissOfEditKey(windows = false)
+        assertTrue(miss(Key.V, shift = true))
+        assertTrue(miss(Key.C, alt = true))
+        assertTrue(miss(Key.Z, alt = true))
+        assertFalse(miss(Key.Z, shift = true))
+        assertFalse(miss(Key.V))
+        assertFalse(miss(Key.V, ctrl = false, shift = true))
+        assertFalse(miss(Key.DirectionRight, shift = true))
+        assertFalse(KeyChord(Key.V.keyCode, ctrl = true, alt = true).isNearMissOfEditKey(windows = true))
+    }
 }

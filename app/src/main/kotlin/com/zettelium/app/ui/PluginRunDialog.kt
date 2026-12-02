@@ -18,7 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
@@ -64,8 +65,17 @@ fun PluginRunDialog(
         compareBy<PluginEntry> { order.indexOf(it.file.name).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }.thenBy { it.displayName },
     )
     val visible = if (manage) sorted else sorted.filter { it.file.name !in disabled }
+val navigation = remember(manage, online, visible.map { it.file.name }) { ListNavigation() }
+    val listState = rememberLazyListState()
+    KeepSelectionVisible(navigation, listState)
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp)) {
+        Card(
+            modifier = Modifier.widthIn(min = 320.dp, max = 480.dp)
+                .dialogListKeys(navigation, if (online) 0 else visible.size) { i ->
+                    val plugin = visible[i]
+                    if (manage) onToggleDisabled(plugin, plugin.file.name !in disabled) else onSelect(plugin)
+                },
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -95,8 +105,8 @@ fun PluginRunDialog(
                 } else if (visible.isEmpty()) {
                     Text(tr("editor.pluginsAllDisabled"), modifier = Modifier.padding(top = 12.dp))
                 } else {
-                    ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp)) {
-                        items(visible, key = { it.file.absolutePath }) { plugin ->
+                    ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp), listState) {
+                        itemsIndexed(visible, key = { _, p -> p.file.absolutePath }) { rowIndex, plugin ->
                             val enabled = plugin.file.name !in disabled
                             ListItem(
                                 headlineContent = { Text(plugin.displayName) },
@@ -122,6 +132,7 @@ fun PluginRunDialog(
                                         Checkbox(checked = enabled, onCheckedChange = { onToggleDisabled(plugin, !it) })
                                     }
                                 }) else null,
+                                colors = rowColors(rowIndex == navigation.selected),
                                 modifier = Modifier.clickable {
                                     if (manage) onToggleDisabled(plugin, enabled) else onSelect(plugin)
                                 },

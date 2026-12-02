@@ -1273,3 +1273,23 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
 - Réglages `list_images`, `image_location` (`note`/`media`, `media/` à la racine), `image_naming` (`original`/`id`), `image_max_kb`.
 - Renommage : menu du texte sur un lien d'image, ou greffon (`renameImages`) ; liens corrigés dans toutes les notes. Les notes chiffrées ne sont pas corrigées.
 - Confirmation par image : « Renommer a en b ? » Oui / Non / Tous (Tous : liste puis dernière confirmation). Échap, Retour ou clic hors du dialogue : rien n'est renommé.
+
+## 2026-12-01 - clavier et clic milieu
+
+- Éditeur : curseur actif à l'ouverture/création d'une note ; Échap ferme la recherche dans la note.
+  Ouverture depuis une recherche par contenu : la barre de recherche garde le focus (sinon la frappe
+  écraserait le mot trouvé).
+- Sélection primaire X11 (`PrimarySelection.kt`) : sélectionner copie, clic milieu colle au point
+  cliqué. Éditeur seulement, pas les autres champs.
+- Listes (dépôts, fichiers, résultats de recherche) : flèches haut/bas puis Entrée
+  (`ListNavigation.kt`) ; Retour arrière remonte d'un dossier dans l'explorateur.
+- Vérifié : tests JVM (`KeyboardAndPasteTest`) et vraies frappes/clics sous Xvfb
+  (`SKIKO_RENDER_API=SOFTWARE`, `-Dskiko.library.path` vers la distribution).
+
+## 2026-12-02 - clavier dans les dialogues, F11, Ctrl+Maj+P
+
+- Dialogues de liste (greffons, table des matières, liens entrants, tags, sauvegardes, déplacer, choix de greffon, sélecteur de tag) : flèches haut/bas + Entrée via `Modifier.dialogListKeys` + `rowColors` (`ListNavigation.kt`). Dans "gérer" les greffons, Entrée coche/décoche ; dans "Déplacer", Retour arrière remonte. Pas fait : réordonner les greffons au clavier, liste des greffons en ligne.
+- Défauts : Table des matières = F11 (ouvre aussi une note sans titre, message "aucun titre"), Aperçu = Ctrl+Maj+P ; les deux restent réattribuables.
+- Combinaison inconnue : `KeyChord.isNearMissOfEditKey` (Ctrl+Maj/Alt + A/C/V/X/Y/Z) est traitée dans `Main.kt` avant le champ de texte : raccourci réglé si existant, sinon consommée (Ctrl+Maj+V ne colle plus). Ctrl+Maj+Z (rétablir) et les flèches avec Maj restent natifs.
+- Vérifié sous Xvfb : F11 + flèches + Entrée, Ctrl+Maj+P, flèches dans les greffons, Ctrl+Maj+V sans effet. Pas essayé : les autres dialogues au clavier.
+- Correctif (même jour) : les touches des dialogues de liste passent aussi par `DialogKeys.handler`, lu par `onPreviewKeyEvent` de la fenêtre (`Main.kt`) : le focus n'est pas toujours dans le dialogue (Tab parcourait l'éditeur, les flèches n'avaient aucun effet). Demande de focus répétée jusqu'à l'obtenir. Vérifié sous openbox avec Tab avant les flèches.

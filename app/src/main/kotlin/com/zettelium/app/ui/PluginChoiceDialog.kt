@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -22,14 +23,16 @@ import com.zettelium.app.plugin.PluginChoice
 // Code 128) : le choix est transmis à Plugin.action en 4e paramètre.
 @Composable
 fun PluginChoiceDialog(title: String, choices: List<PluginChoice>, onSelect: (PluginChoice) -> Unit, onDismiss: () -> Unit) {
+val navigation = remember { ListNavigation() }
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 280.dp, max = 400.dp)) {
+        Card(modifier = Modifier.widthIn(min = 280.dp, max = 400.dp).dialogListKeys(navigation, choices.size) { onSelect(choices[it]) }) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    choices.forEach { choice ->
+                    choices.forEachIndexed { index, choice ->
                         ListItem(
                             headlineContent = { Text(choice.label) },
+                            colors = rowColors(index == navigation.selected),
                             modifier = Modifier.clickable { onSelect(choice) },
                         )
                     }

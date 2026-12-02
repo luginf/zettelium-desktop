@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Folder
@@ -72,8 +73,17 @@ fun MoveNoteDialog(
     }
     val isSameLocation = selectedRepo.id == currentRepositoryId && relativeDir == currentRelativeDir
 
+val navigation = remember(selectedRepo, relativeDir) { ListNavigation() }
+    val listState = rememberLazyListState()
+    KeepSelectionVisible(navigation, listState)
+    fun enter(dir: File) { relativeDir = if (relativeDir.isEmpty()) dir.name else "$relativeDir/${dir.name}" }
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp)) {
+        Card(
+            modifier = Modifier.widthIn(min = 320.dp, max = 480.dp).dialogListKeys(
+                navigation, subDirs.size,
+                onBack = { if (relativeDir.isNotEmpty()) relativeDir = relativeDir.substringBeforeLast('/', "") },
+            ) { enter(subDirs[it]) },
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(tr("browser.moveTitle"), style = MaterialTheme.typography.titleMedium)
 
@@ -121,14 +131,13 @@ fun MoveNoteDialog(
                     )
                 }
 
-                ScrollList(Modifier.fillMaxWidth().height(220.dp).padding(top = 4.dp)) {
-                    items(subDirs, key = { it.absolutePath }) { dir ->
+                ScrollList(Modifier.fillMaxWidth().height(220.dp).padding(top = 4.dp), listState) {
+                    itemsIndexed(subDirs, key = { _, d -> d.absolutePath }) { index, dir ->
                         ListItem(
                             leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
                             headlineContent = { Text(dir.name) },
-                            modifier = Modifier.clickable {
-                                relativeDir = if (relativeDir.isEmpty()) dir.name else "$relativeDir/${dir.name}"
-                            },
+                            colors = rowColors(index == navigation.selected),
+                            modifier = Modifier.clickable { enter(dir) },
                         )
                     }
                 }

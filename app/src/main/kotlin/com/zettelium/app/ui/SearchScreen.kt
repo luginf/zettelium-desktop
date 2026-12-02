@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -135,7 +137,17 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
         onDispose { state.focusSearchField = null }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    val navigation = remember(results) { ListNavigation() }
+
+    fun open(note: Note) {
+        state.openNoteInTab(note.repositoryId, note.path, if (mode == SearchMode.CONTENT) query else null)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .onPreviewKeyEvent { event -> navigation.handle(event, results.size) { open(results[it]) } }
+            .padding(16.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 state.screen = if (screen.repositoryId != null) Screen.Browser(screen.repositoryId) else Screen.RepositoryList
@@ -203,9 +215,10 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
             }
         } else {
             val listState = rememberLazyListState()
+            KeepSelectionVisible(navigation, listState)
 Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
 LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
-                items(results, key = { it.repositoryId + "/" + it.path }) { note ->
+                itemsIndexed(results, key = { _, it -> it.repositoryId + "/" + it.path }) { index, note ->
                     val repoName = if (scope == SearchScope.ALL_REPOSITORIES || screen.repositoryId == null) {
                         state.repositoryById(note.repositoryId)?.displayName
                     } else null
@@ -226,10 +239,10 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                             }
                             if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
                         },
-                        modifier = Modifier.clickable {
-                            val jumpQuery = if (mode == SearchMode.CONTENT) query else null
-                            state.openNoteInTab(note.repositoryId, note.path, jumpQuery)
-                        },
+                        colors = if (index == navigation.selected) {
+                            ListItemDefaults.colors(containerColor = rowSelectionColor())
+                        } else ListItemDefaults.colors(),
+                        modifier = Modifier.clickable { open(note) },
                     )
                 }
             }

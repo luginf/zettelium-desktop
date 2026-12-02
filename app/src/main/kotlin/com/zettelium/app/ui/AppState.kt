@@ -122,6 +122,9 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     /** Actions clavier de l'éditeur monté ; `false` si l'action n'est pas disponible. */
     var editorShortcuts: ((ShortcutAction) -> Boolean)? = null
 
+    /** Flèches/Entrée de l'écran liste affiché (voir `KeyboardTarget`). */
+    var listKeyHandler: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
+
     /** Écran Recherche monté : redonne le focus à son champ. */
     var focusSearchField: (() -> Unit)? = null
 

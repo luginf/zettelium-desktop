@@ -2,6 +2,7 @@ package com.zettelium.app.ui
 
 import com.zettelium.app.i18n.tr
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.setValue
@@ -55,14 +56,14 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
     }
 
     when (val screen = state.screen) {
-        is Screen.RepositoryList -> KeyboardTarget { RepositoryPickerScreen(state) }
-        is Screen.Browser -> KeyboardTarget {
+        is Screen.RepositoryList -> KeyboardTarget(state) { RepositoryPickerScreen(state) }
+        is Screen.Browser -> KeyboardTarget(state) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { BrowserScreen(state, screen) }
                 EditorTabBar(state, null, showNew = false)
             }
         }
-        is Screen.Editor -> KeyboardTarget {
+        is Screen.Editor -> KeyboardTarget(state) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { EditorScreen(state, screen) }
                 EditorTabBar(state, EditorTab(screen.repositoryId, screen.relativePath), showNew = true)
@@ -77,9 +78,12 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
 
 /** Sans élément actif, Compose ne reçoit aucune touche : l'écran reprend alors le focus (raccourcis). */
 @Composable
-private fun KeyboardTarget(content: @Composable () -> Unit) {
+private fun KeyboardTarget(state: ZetteliumAppState, content: @Composable () -> Unit) {
     val requester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(hasFocus) { if (!hasFocus) requester.requestFocus() }
-    Box(Modifier.fillMaxSize().focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusable()) { content() }
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { state.listKeyHandler?.invoke(it) == true }
+            .focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusable(),
+    ) { content() }
 }
