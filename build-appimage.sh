@@ -1,6 +1,6 @@
 #!/bin/sh
 # Construit app/build/appimage/Zettelium-x86_64.AppImage (et son .zsync), JRE Temurin 21 inclus.
-# Requiert appimagetool, zsync, curl, python3, inkscape.
+# Requiert appimagetool, zsync, curl, python3.
 set -eu
 cd "$(dirname "$0")"
 ROOT=$PWD
@@ -26,7 +26,7 @@ mv "$OUT"/jre/* "$APPDIR/runtime"
 rmdir "$OUT/jre"
 cp "$OUT"/libs/*.jar "$APPDIR/app/"
 cp LICENSE "$APPDIR/"
-inkscape -w 512 -h 512 -o "$APPDIR/zettelium-desktop.png" linux/zettelium-desktop.svg >/dev/null 2>&1
+cp linux/zettelium-desktop.png "$APPDIR/zettelium-desktop.png"
 cp "$APPDIR/zettelium-desktop.png" "$APPDIR/.DirIcon"
 
 cat > "$APPDIR/AppRun" <<'RUN'

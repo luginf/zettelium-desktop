@@ -21,7 +21,9 @@ unzip -q "$CACHE/jre.zip" -d "$OUT/jre"
 mv "$OUT"/jre/* "$OUT/Zettelium/runtime"
 rmdir "$OUT/jre"
 
+x86_64-w64-mingw32-windres windows/launcher.rc -O coff -o "$OUT/launcher-res.o"
 x86_64-w64-mingw32-gcc -O2 -municode -mwindows -finput-charset=UTF-8 \
-    windows/launcher.c -o "$OUT/Zettelium/Zettelium.exe"
+    windows/launcher.c "$OUT/launcher-res.o" -o "$OUT/Zettelium/Zettelium.exe"
+rm -f "$OUT/launcher-res.o"
 (cd "$OUT" && zip -qr zettelium-windows-x64.zip Zettelium)
 ls -lh "$OUT/zettelium-windows-x64.zip"

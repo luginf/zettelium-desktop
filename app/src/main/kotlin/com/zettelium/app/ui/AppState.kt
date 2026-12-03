@@ -113,6 +113,11 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
      * est enregistré/désenregistré par `EditorScreen` (`DisposableEffect`) tant qu'il est
      * monté — `null` si aucun éditeur n'est affiché ou s'il n'y a rien à enregistrer.
      */
+    /** Minuteur lancé par un greffon ({timer: ...}), un seul à la fois, survit au changement de note. */
+    var pluginTimer: com.zettelium.app.plugin.RunningTimer? by mutableStateOf(null)
+    var timerNow: Long by mutableStateOf(0L)
+    var timerFlashUntil: Long by mutableStateOf(0L)
+
     var hasUnsavedChanges: Boolean by mutableStateOf(false)
     var saveCurrentEditor: (() -> Unit)? = null
 

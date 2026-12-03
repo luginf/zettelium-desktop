@@ -1247,7 +1247,7 @@ Demande : 3-4 s maximum (environ 10 s constatées), pouvoir noter sans attendre 
 
 ## Release v1.0.0 (2026-11-29)
 
-- `./build-appimage.sh` : AppImage avec JRE Temurin 21 (glibc >= 2.17), infos de mise à jour zsync ; icône `linux/zettelium-desktop.svg` (reprise d'Android). Publier le `.zsync` avec l'AppImage, release non « prerelease ».
+- `./build-appimage.sh` : AppImage avec JRE Temurin 21 (glibc >= 2.17), infos de mise à jour zsync ; icône `linux/zettelium-desktop.png` (logo, voir 2026-12-03). Publier le `.zsync` avec l'AppImage, release non « prerelease ».
 - `./build-windows.sh` : zip portable, revérifié sous Wine (lancement seulement).
 - Ajout du lien Zettelium Android dans les README.
 
@@ -1293,3 +1293,16 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
 - Combinaison inconnue : `KeyChord.isNearMissOfEditKey` (Ctrl+Maj/Alt + A/C/V/X/Y/Z) est traitée dans `Main.kt` avant le champ de texte : raccourci réglé si existant, sinon consommée (Ctrl+Maj+V ne colle plus). Ctrl+Maj+Z (rétablir) et les flèches avec Maj restent natifs.
 - Vérifié sous Xvfb : F11 + flèches + Entrée, Ctrl+Maj+P, flèches dans les greffons, Ctrl+Maj+V sans effet. Pas essayé : les autres dialogues au clavier.
 - Correctif (même jour) : les touches des dialogues de liste passent aussi par `DialogKeys.handler`, lu par `onPreviewKeyEvent` de la fenêtre (`Main.kt`) : le focus n'est pas toujours dans le dialogue (Tab parcourait l'éditeur, les flèches n'avaient aucun effet). Demande de focus répétée jusqu'à l'obtenir. Vérifié sous openbox avec Tab avant les flèches.
+
+## Logo et minuteur de greffon (2026-12-03)
+
+- Logo : `../logo/zettelium_logo.png` (96 px, noir et blanc), agrandi au plus proche x8 puis réduit
+  (Lanczos). Fenêtre : `resources/zettelium.png` (`Window(icon = ...)`), AppImage et .deb :
+  `linux/zettelium-desktop.png` (512 px, remplace le SVG), exe Windows : `windows/zettelium.ico` lié par
+  `windows/launcher.rc` + `x86_64-w64-mingw32-windres` dans `build-windows.sh` (icône vérifiée par
+  `wrestool`). Pour changer le logo, régénérer ces trois fichiers.
+- Minuteur de greffon (`plugin/PluginTimer.kt`, `ui/PluginTimerChip.kt`, voir
+  `../zettelium-plugins/CLAUDE.md`) : pastille dans la barre de l'éditeur, horloge dans `ZetteliumApp`
+  (`PluginTimerTicker`), état dans `ZetteliumAppState.pluginTimer`. Bip par `javax.sound` (repli
+  `Toolkit.beep`). Vérifié sous Xvfb avec vrais clics ; son non entendu.
+- 374 tests JVM verts (sous `xvfb-run` : hors Xvfb, les tests d'interface échouent faute d'affichage).

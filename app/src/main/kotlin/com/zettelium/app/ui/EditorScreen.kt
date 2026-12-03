@@ -740,6 +740,12 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         )) {
             null -> editorMessage = tr("editor.pluginFailed")
             is PluginOutcome.Message -> editorMessage = outcome.text
+            is PluginOutcome.Timer -> {
+                val now = System.currentTimeMillis()
+                state.timerNow = now
+                state.timerFlashUntil = 0
+                state.pluginTimer = com.zettelium.app.plugin.RunningTimer(outcome.spec, now)
+            }
             is PluginOutcome.Display -> pluginDisplay = outcome
             is PluginOutcome.NewNote -> {
                 val dir = file.parentFile ?: root
@@ -939,6 +945,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             // barre d'appli d'éditeur à cette structure précise, voir `EditorScreen.kt`
             // d'Android). Tout le reste (annuler/rétablir, rechercher, insérer ID/lien,
             // mise en forme, sauvegardes horodatées) vit désormais dans le menu "⋮".
+            PluginTimerChip(state)
             if (loaded) {
                 TipIconButton(tr("editor.toc"), enabled = tocEntries.isNotEmpty(), onClick = { showToc = true }) {
                     Icon(Icons.AutoMirrored.Filled.Toc, contentDescription = tr("editor.toc"))

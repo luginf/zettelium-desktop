@@ -83,6 +83,7 @@ compose.desktop {
             // Le runtime jlink allégé n'inclut pas `jdk.unsupported` (`sun.misc.Unsafe`) : GraalJS/
             // Truffle (greffons) plantait avec NoClassDefFoundError. Les autres sont requis par Truffle.
             modules("jdk.unsupported", "java.logging", "java.management", "jdk.management", "jdk.crypto.ec")
+            linux { iconFile.set(project.file("../linux/zettelium-desktop.png")) }
         }
     }
 }

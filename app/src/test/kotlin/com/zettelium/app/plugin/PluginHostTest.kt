@@ -257,4 +257,23 @@ class PluginHostTest {
         assertNull(parsePluginOutput("N\n0\n../x"))
         assertNull(parsePluginOutput("N\n0\na/b"))
     }
+
+    private fun realTimer(name: String, choice: String, selection: String = ""): PluginOutcome? {
+        val file = File("../../zettelium-plugins/plugins/$name")
+        assumeTrue(file.exists())
+        return PluginHost.runAction(file.readText(), "", 0, selection, choice, "fr")
+    }
+
+    @Test
+    fun `pomodoro and timer plugins start a timer`() {
+        val pomodoro = (realTimer("pomodoro.js", "25") as PluginOutcome.Timer).spec
+        assertTrue(pomodoro.repeat)
+        assertEquals(8, pomodoro.phases.size)
+        assertEquals(TimerPhase(1500, "Travail 1/4"), pomodoro.phases[0])
+        assertEquals(TimerPhase(900, "Pause longue"), pomodoro.phases[7])
+        val stopwatch = (realTimer("timer.js", "stopwatch") as PluginOutcome.Timer).spec
+        assertEquals(TimerSpec("Chronomètre", emptyList(), false), stopwatch)
+        assertEquals(listOf(TimerPhase(150, "Minuteur")), (realTimer("timer.js", "selection", "2:30") as PluginOutcome.Timer).spec.phases)
+        assertTrue(realTimer("timer.js", "selection", "abc") is PluginOutcome.Message)
+    }
 }

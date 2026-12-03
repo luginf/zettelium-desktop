@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
-  <!-- Même dessin que l'icône de Zettelium Android. -->
-  <rect x="18" y="18" width="72" height="72" rx="12" fill="#2B1B0E"/>
-  <rect x="28" y="24" width="52" height="60" rx="6" fill="#F3E9DC"/>
-  <path fill="#2B1B0E" d="M40,38 H68 V44 H40 Z M40,50 H68 V56 H40 Z"/>
-  <g fill="#C9974B"><rect x="46" y="62" width="16" height="4"/><circle cx="46" cy="64" r="4"/><circle cx="62" cy="64" r="4"/></g>
-</svg>

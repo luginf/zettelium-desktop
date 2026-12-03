@@ -4,7 +4,7 @@ English | [Français](README.fr.md)
 
 A Zettelkasten note-taking application using the [txt2tags](https://txt2tags.org/) or markdown syntax, written in Kotlin with Compose for Desktop. Your notes stay plain text files in the folders you choose.
 
-Other versions: [Zettelium for Android](https://github.com/luginf/zettelium-android) and a browser version, [zettelium-web](https://github.com/luginf/zettelium-web) ([try it online](https://luginf.github.io/zettelium-web/zettelium.html)).
+Other versions: [Zettelium for Android](https://github.com/luginf/zettelium-android) and a browser version, [zettelium-web](https://github.com/luginf/zettelium-web) ([try it online](https://luginf.github.io/zettelium-web/zettelium.html)). Plugins for all versions: [zettelium-plugins](https://github.com/luginf/zettelium-plugins).
 
 ![Zettelium desktop editing a note](docs/screenshot.png)
 

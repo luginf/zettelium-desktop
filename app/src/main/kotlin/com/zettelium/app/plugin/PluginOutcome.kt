@@ -22,6 +22,9 @@ sealed interface PluginOutcome {
     // Demande de renommage des images citées dans la note : [mode] `note`, `id` ou `free`.
     data class RenameImages(val mode: String) : PluginOutcome
 
+    // Minuteur affiché dans l'éditeur (chronomètre, compte à rebours, pomodoro), voir PluginTimer.
+    data class Timer(val spec: TimerSpec) : PluginOutcome
+
     // Ouvre "Nouvelle note" avec [name] (sans extension), sélectionné à partir de [selectStart].
     data class NewNote(val name: String, val selectStart: Int) : PluginOutcome
 }
@@ -36,6 +39,7 @@ fun parsePluginOutput(raw: String?): PluginOutcome? {
     return when (raw.substring(0, newline)) {
         "T" -> PluginOutcome.Replace(body)
         "M" -> PluginOutcome.Message(body)
+        "C" -> parseTimerSpec(body)?.let { PluginOutcome.Timer(it) }
         "R" -> if (body == "note" || body == "id" || body == "free") PluginOutcome.RenameImages(body) else null
         "N" -> {
             val startEnd = body.indexOf('\n')

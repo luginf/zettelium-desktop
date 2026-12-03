@@ -57,6 +57,7 @@ fun main() = application {
             if (appState.hasUnsavedChanges) showExitConfirm = true else exitApplication()
         },
         title = windowTitle,
+        icon = androidx.compose.ui.res.painterResource("zettelium.png"),
         // Saisie d'un raccourci (réglages) : interceptée avant tout le monde.
         onPreviewKeyEvent = { event ->
             val capture = appState.shortcutCapture
