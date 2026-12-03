@@ -17,19 +17,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zettelium.app.i18n.Strings
 import com.zettelium.app.i18n.tr
+import androidx.compose.material3.AlertDialog
+import com.zettelium.app.data.storage.FileRepositoryAccess
 import com.zettelium.app.plugin.PluginCatalog
+import com.zettelium.app.plugin.PluginEntry
+import com.zettelium.app.plugin.PluginVersion
 import com.zettelium.app.plugin.RemotePlugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Greffons publiés en ligne ; installed = noms de fichiers déjà présents.
+// Greffons publiés en ligne ; [installed] = greffons présents (nom de fichier = déjà installé).
 @Composable
-fun OnlinePlugins(installed: Set<String>, onInstall: (RemotePlugin) -> Boolean) {
+fun OnlinePlugins(installed: List<PluginEntry>, onInstall: (RemotePlugin) -> Boolean, onUpdate: (RemotePlugin) -> Boolean) {
     var result by remember { mutableStateOf<Result<List<RemotePlugin>>?>(null) }
     var failed by remember { mutableStateOf(false) }
+    // Nom de fichier -> source locale, relue avec la liste.
+    var local by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingUpdate by remember { mutableStateOf<RemotePlugin?>(null) }
     LaunchedEffect(Unit) {
         val lang = Strings.currentLocale.language
-        result = withContext(Dispatchers.IO) { runCatching { PluginCatalog.fetch(lang) } }
+        result = withContext(Dispatchers.IO) {
+            local = installed.associate { it.file.name to runCatching { FileRepositoryAccess.readNote(it.file) }.getOrDefault("") }
+            runCatching { PluginCatalog.fetch(lang) }
+        }
     }
     val plugins = result?.getOrNull()
     val status = when {
@@ -45,17 +55,35 @@ fun OnlinePlugins(installed: Set<String>, onInstall: (RemotePlugin) -> Boolean) 
                 ListItem(
                     headlineContent = { Text(plugin.name) },
                     supportingContent = {
-                        Text(if (plugin.description.isEmpty()) plugin.fileName else plugin.description + "\n" + plugin.fileName)
+                        val file = listOfNotNull(plugin.fileName, PluginVersion.read(plugin.source)).joinToString("  ")
+                        Text(if (plugin.description.isEmpty()) file else plugin.description + "\n" + file)
                     },
                     trailingContent = {
-                        if (plugin.fileName in installed) {
-                            Text(tr("plugins.onlineInstalled"))
-                        } else {
-                            TextButton(onClick = { failed = !onInstall(plugin) }) { Text(tr("plugins.onlineInstall")) }
+                        val localSource = local[plugin.fileName]
+                        when {
+                            localSource == null ->
+                                TextButton(onClick = { failed = !onInstall(plugin) }) { Text(tr("plugins.onlineInstall")) }
+                            PluginVersion.updateAvailable(localSource, plugin.source) ->
+                                TextButton(onClick = { pendingUpdate = plugin }) { Text(tr("plugins.onlineUpdate")) }
+                            else -> Text(tr("plugins.onlineInstalled"))
                         }
                     },
                 )
             }
         }
+    }
+    pendingUpdate?.let { plugin ->
+        AlertDialog(
+            onDismissRequest = { pendingUpdate = null },
+            title = { Text(tr("plugins.updateTitle")) },
+            text = { Text(tr("plugins.updateConfirm", plugin.fileName, PluginVersion.read(plugin.source)?.let { " ($it)" } ?: "")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingUpdate = null
+                    if (onUpdate(plugin)) local = local + (plugin.fileName to plugin.source) else failed = true
+                }) { Text(tr("plugins.onlineUpdate")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingUpdate = null }) { Text(tr("editor.backupRestoreCancel")) } },
+        )
     }
 }

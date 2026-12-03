@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -57,9 +59,15 @@ fun PluginRunDialog(
     onColorChange: (PluginEntry, String?) -> Unit,
     onSelect: (PluginEntry) -> Unit,
     onInstall: (RemotePlugin) -> Boolean,
+    onUpdate: (RemotePlugin) -> Boolean,
+    onRemove: (PluginEntry) -> Unit,
     onDismiss: () -> Unit,
+    // Réglages : gestion seule, sans lancement ; [subtitle] = dépôt concerné.
+    manageOnly: Boolean = false,
+    subtitle: String? = null,
 ) {
-    var manage by remember { mutableStateOf(false) }
+    var manage by remember { mutableStateOf(manageOnly) }
+    var pendingRemove by remember { mutableStateOf<PluginEntry?>(null) }
     var online by remember { mutableStateOf(false) }
     val sorted = plugins.sortedWith(
         compareBy<PluginEntry> { order.indexOf(it.file.name).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }.thenBy { it.displayName },
@@ -70,7 +78,7 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
     KeepSelectionVisible(navigation, listState)
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            modifier = Modifier.widthIn(min = 320.dp, max = 480.dp)
+            modifier = Modifier.widthIn(min = 320.dp, max = 560.dp)
                 .dialogListKeys(navigation, if (online) 0 else visible.size) { i ->
                     val plugin = visible[i]
                     if (manage) onToggleDisabled(plugin, plugin.file.name !in disabled) else onSelect(plugin)
@@ -88,7 +96,7 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                     )
                     if (online) {
                         TextButton(onClick = { online = false }) { Text(tr("plugins.onlineBack")) }
-                    } else if (plugins.isNotEmpty()) {
+                    } else if (plugins.isNotEmpty() && !manageOnly) {
                         if (manage) {
                             TextButton(onClick = { manage = false }) { Text(tr("editor.pluginsManageDone")) }
                         } else {
@@ -98,8 +106,11 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                         }
                     }
                 }
+                if (subtitle != null && !online) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                }
                 if (online) {
-                    OnlinePlugins(plugins.map { it.file.name }.toSet(), onInstall)
+                    OnlinePlugins(plugins, onInstall, onUpdate)
                 } else if (plugins.isEmpty()) {
                     Text(tr("editor.pluginsEmpty"), modifier = Modifier.padding(top = 12.dp))
                 } else if (visible.isEmpty()) {
@@ -130,6 +141,9 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("editor.pluginsMoveDown"))
                                         }
                                         Checkbox(checked = enabled, onCheckedChange = { onToggleDisabled(plugin, !it) })
+                                        IconButton(onClick = { pendingRemove = plugin }) {
+                                            Icon(Icons.Filled.Delete, contentDescription = tr("plugins.remove"))
+                                        }
                                     }
                                 }) else null,
                                 colors = rowColors(rowIndex == navigation.selected),
@@ -145,10 +159,21 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text(tr("editor.backupRestoreCancel")) }
+                    TextButton(onClick = onDismiss) { Text(tr(if (manageOnly) "common.close" else "editor.backupRestoreCancel")) }
                 }
             }
         }
+    }
+    pendingRemove?.let { plugin ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text(tr("plugins.removeTitle")) },
+            text = { Text(tr("plugins.removeConfirm", plugin.displayName, plugin.file.absolutePath)) },
+            confirmButton = {
+                TextButton(onClick = { pendingRemove = null; onRemove(plugin) }) { Text(tr("plugins.remove")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(tr("editor.backupRestoreCancel")) } },
+        )
     }
 }
 

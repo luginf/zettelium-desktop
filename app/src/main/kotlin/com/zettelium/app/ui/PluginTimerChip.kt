@@ -17,6 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.unit.dp
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.plugin.formatTimer
@@ -47,9 +50,10 @@ fun PluginTimerTicker(state: ZetteliumAppState) {
     }
 }
 
-/** Minuteur dans la barre de l'éditeur : clic = pause/reprise, croix = arrêt. */
+/** Minuteur dans la barre de l'éditeur : clic = pause/reprise, clic droit = insérer le temps, croix = arrêt. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun PluginTimerChip(state: ZetteliumAppState) {
+fun PluginTimerChip(state: ZetteliumAppState, onInsert: (String) -> Unit) {
     val timer = state.pluginTimer ?: return
     val now = state.timerNow
     val pos = timer.position(now)
@@ -63,10 +67,12 @@ fun PluginTimerChip(state: ZetteliumAppState) {
         modifier = Modifier.padding(horizontal = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Tip(tr(if (timer.paused) "timer.resume" else "timer.pause")) {
+            Tip(tr(if (timer.paused) "timer.resume" else "timer.pause") + "\n" + tr("timer.insert")) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(enabled = !pos.finished) {
+                    modifier = Modifier.onPointerEvent(PointerEventType.Press) {
+                        if (it.buttons.isSecondaryPressed) onInsert(time)
+                    }.clickable(enabled = !pos.finished) {
                         timer.toggle(System.currentTimeMillis())
                         state.timerNow = System.currentTimeMillis()
                     }.padding(start = 8.dp, top = 4.dp, bottom = 4.dp),

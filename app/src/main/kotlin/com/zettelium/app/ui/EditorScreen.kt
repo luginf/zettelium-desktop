@@ -714,11 +714,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
 
     fun loadPlugins() {
-        pluginEntries = collectPluginFiles().map { pluginFile ->
-            val source = runCatching { FileRepositoryAccess.readNote(pluginFile) }.getOrNull()
-            val displayName = source?.let { PluginHost.readName(it, Strings.currentLocale.language) } ?: pluginFile.name
-            PluginEntry(pluginFile, displayName)
-        }
+        pluginEntries = readPluginEntries(collectPluginFiles())
     }
 
     // Exécute le greffon sur le contenu actuel de la note : un texte de remplacement est
@@ -945,7 +941,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             // barre d'appli d'éditeur à cette structure précise, voir `EditorScreen.kt`
             // d'Android). Tout le reste (annuler/rétablir, rechercher, insérer ID/lien,
             // mise en forme, sauvegardes horodatées) vit désormais dans le menu "⋮".
-            PluginTimerChip(state)
+            PluginTimerChip(state, onInsert = { if (!previewMode) insertAtCursor(it) })
             if (loaded) {
                 TipIconButton(tr("editor.toc"), enabled = tocEntries.isNotEmpty(), onClick = { showToc = true }) {
                     Icon(Icons.AutoMirrored.Filled.Toc, contentDescription = tr("editor.toc"))
@@ -1473,26 +1469,13 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
 
     if (showPluginRun) {
-        PluginRunDialog(
+        // Installation dans le dépôt de greffons partagés s'il y en a un, sinon le dépôt courant.
+        PluginsDialog(
+            state = state,
             plugins = pluginEntries,
-            disabled = config.disabledPlugins,
-            onToggleDisabled = { plugin, off ->
-                val name = plugin.file.name
-                state.updateConfig { it.copy(disabledPlugins = if (off) it.disabledPlugins + name else it.disabledPlugins - name) }
-            },
-            order = config.pluginOrder,
-            onReorder = { order -> state.updateConfig { it.copy(pluginOrder = order) } },
-            colors = config.pluginColors,
-            onColorChange = { plugin, hex ->
-                state.updateConfig { it.copy(pluginColors = if (hex == null) it.pluginColors - plugin.file.name else it.pluginColors + (plugin.file.name to hex)) }
-            },
+            installRoot = config.globalPluginsRepositoryId?.let { state.repositoryById(it) }?.let { File(it.rootPath) } ?: root,
+            reload = { loadPlugins() },
             onSelect = { selectPlugin(it) },
-            // Dépôt de greffons partagés s'il y en a un, sinon le dépôt courant.
-            onInstall = { plugin ->
-                val shared = config.globalPluginsRepositoryId?.let { state.repositoryById(it) }
-                val target = shared?.let { File(it.rootPath) } ?: root
-                FileRepositoryAccess.installPlugin(target, plugin.fileName, plugin.source).also { if (it) loadPlugins() }
-            },
             onDismiss = { showPluginRun = false },
         )
     }

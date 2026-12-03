@@ -170,6 +170,8 @@ fun PreviewContent(
     onLongPressZkLink: ((String) -> Unit)? = null,
     // ID Zettelkasten -> titre de la note liée, affiché devant le lien.
     linkTitles: Map<String, String> = emptyMap(),
+    // Contenu placé avant le texte, dans la zone qui défile (aide : logo).
+    header: (@Composable () -> Unit)? = null,
 ) {
     val colors = PreviewColors(
         heading = theme?.heading ?: MaterialTheme.colorScheme.primary,
@@ -192,6 +194,7 @@ LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(horizontal = style.marginHorizontalDp.dp, vertical = 16.dp),
                 ) {
+                    if (header != null) item { header() }
                     items(blocks) { block ->
                         if (block is Heading || style.textIndentDp == 0f) {
                             BlockView(block, colors, depth = 0, baseDir, onOpenZkLink, checklistIndices, onToggleChecklistItem, onOpenTag)

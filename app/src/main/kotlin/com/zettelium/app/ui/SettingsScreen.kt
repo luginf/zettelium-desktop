@@ -386,6 +386,25 @@ private fun MainSettings(state: ZetteliumAppState) {
                 }
             }
             Text(tr("settings.globalPluginsRepoHelp"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            val managedRepo = pluginsManagementRepository(state)
+            var managedPlugins by remember { mutableStateOf<List<com.zettelium.app.plugin.PluginEntry>?>(null) }
+            if (managedRepo != null) {
+                val root = java.io.File(managedRepo.rootPath)
+                val reload = { managedPlugins = readPluginEntries(com.zettelium.app.data.storage.FileRepositoryAccess.listPluginFiles(root)) }
+                TextButton(onClick = reload, modifier = Modifier.padding(top = 4.dp)) { Text(tr("editor.pluginsManage")) }
+                managedPlugins?.let { plugins ->
+                    PluginsDialog(
+                        state = state,
+                        plugins = plugins,
+                        installRoot = root,
+                        reload = reload,
+                        onSelect = {},
+                        onDismiss = { managedPlugins = null },
+                        manageOnly = true,
+                        subtitle = tr("plugins.repository", managedRepo.displayName),
+                    )
+                }
+            }
 
 }
 

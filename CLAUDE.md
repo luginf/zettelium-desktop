@@ -1306,3 +1306,9 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
   (`PluginTimerTicker`), état dans `ZetteliumAppState.pluginTimer`. Bip par `javax.sound` (repli
   `Toolkit.beep`). Vérifié sous Xvfb avec vrais clics ; son non entendu.
 - 374 tests JVM verts (sous `xvfb-run` : hors Xvfb, les tests d'interface échouent faute d'affichage).
+
+- Logo (2026-12-03, suite) : favicon web et icône desktop (fenêtre, AppImage/deb, .ico) = `logo/zettelium_logo_alt.png` (Z dans un cercle, dehors transparent). Icône Android inchangée (logo normal, validée sur le téléphone). L'aide affiche le logo normal et « Zettelium » en tête (élément en tête de la liste qui défile) ; idem en tête des README (`docs/logo.png`).
+
+- Minuteur et greffons (2026-12-03, suite) : clic droit (web : aussi appui long ; Android : appui long) sur le minuteur = insère le temps affiché au curseur, sans pause. Réglages, "Gérer les greffons" : même boîte en mode gestion seule, pour le dépôt des greffons partagés, sinon le dernier dépôt ouvert, sinon le premier. Bouton corbeille (boîte de l'éditeur et des réglages) : confirmation, fichier effacé, réglages du greffon oubliés (désactivé, ordre, couleur). Toujours pas de mise à jour : un greffon installé n'est jamais remplacé.
+
+- Mise à jour des greffons (2026-12-03, suite) : la liste en ligne propose "Mettre à jour" quand le fichier publié diffère du fichier installé (confirmation, écrasement), sauf si les deux ont une date `version: "AAAA-MM-JJ"` et que celle en ligne n'est pas plus récente. Logique : `PluginVersion` (Android/desktop), `PluginCatalog.updateAvailable` (web). Voir zettelium-plugins/CLAUDE.md.
