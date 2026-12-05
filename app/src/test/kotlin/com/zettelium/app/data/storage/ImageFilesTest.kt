@@ -38,6 +38,17 @@ class ImageFilesTest {
     }
 
     @Test
+    fun `shrink by longest side, dimensions follow EXIF`() {
+        val source = jpeg(400, 200, 6)
+        assertEquals(200 to 400, ImageFiles.dimensions(source))
+        val small = ImageFiles.shrink(source, png = false, maxBytes = 0, maxSide = 100)!!
+        val image = ImageIO.read(ByteArrayInputStream(small))
+        assertEquals(50, image.width)
+        assertEquals(100, image.height)
+        assertEquals(null, ImageFiles.dimensions(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
     fun `import never overwrites, rename never replaces an existing file`() {
         val root = tmp.root
         assertEquals("../media/a-b.jpg", ImageFiles.import(root, "notes", true, byteArrayOf(1), "a b", "jpg", null))

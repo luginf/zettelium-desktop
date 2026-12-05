@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.ClickableText
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.material3.Checkbox
@@ -222,13 +223,24 @@ private fun loadImageBitmap(baseDir: File, path: String): ImageBitmap? = runCatc
 @Composable
 private fun PreviewImageView(baseDir: File, path: String, modifier: Modifier = Modifier) {
     val bitmap = remember(baseDir, path) { loadImageBitmap(baseDir, path) }
-    bitmap?.let {
-        Image(
-            bitmap = it,
-            contentDescription = null,
-            modifier = modifier.fillMaxWidth(),
-            contentScale = ContentScale.FillWidth,
-        )
+    bitmap?.let { PreviewBitmap(it, path, modifier) }
+}
+
+/** Image de l'aperçu ; un clic l'ouvre en plein écran (zoom). */
+@Composable
+private fun PreviewBitmap(bitmap: ImageBitmap, path: String, modifier: Modifier = Modifier) {
+    var zoomed by remember { mutableStateOf(false) }
+    Image(
+        bitmap = bitmap,
+        contentDescription = null,
+        // Pas `clickable` : le focus pris au clic fait défiler l'aperçu jusqu'à l'image.
+        modifier = modifier.fillMaxWidth()
+            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+            .pointerInput(Unit) { detectTapGestures(onTap = { zoomed = true }) },
+        contentScale = ContentScale.FillWidth,
+    )
+    if (zoomed) {
+        ZoomableImageDialog(bitmap, com.zettelium.app.parser.Attachments.decode(path).substringAfterLast('/')) { zoomed = false }
     }
 }
 
@@ -318,12 +330,7 @@ private fun BlockView(
             if (onlyImage != null) {
                 val bitmap = remember(baseDir, onlyImage.path) { loadImageBitmap(baseDir, onlyImage.path) }
                 if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        contentScale = ContentScale.FillWidth,
-                    )
+                    PreviewBitmap(bitmap, onlyImage.path, Modifier.padding(vertical = 4.dp))
                 } else {
                     InlineText(buildInlineAnnotatedString(block.inlines, colors), onOpenZkLink, modifier = Modifier.padding(vertical = 4.dp), onOpenTag = onOpenTag)
                 }

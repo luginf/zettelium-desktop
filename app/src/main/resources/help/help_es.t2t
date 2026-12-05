@@ -63,7 +63,8 @@ La papelera quita un complemento (se borra el archivo). En la lista en línea, "
 = Imágenes =
 
 - JPG, PNG y GIF. "Insertar imagen" (menú ⋮) copia el archivo en el repositorio y escribe el enlace.
-- Ajustes: mostrar las imágenes en los repositorios, guardarlas junto a la nota o en ``media/`` en la raíz, conservar el nombre original o usar el ID de la nota, tamaño límite en KB (se ofrece redimensionar, salvo GIF).
+- Ajustes: mostrar las imágenes en los repositorios, guardarlas junto a la nota o en ``media/`` en la raíz, conservar el nombre original o usar el ID de la nota, tamaño límite en KB. Para una imagen más pesada: conservarla, o reducirla por debajo de un tamaño en KB o a un lado mayor en píxeles, elegidos para cada imagen (salvo GIF).
+- Clic (o toque) en una imagen de la vista previa: se abre a pantalla completa. Rueda o pellizco para ampliar, arrastrar para mover, doble clic para volver.
 - Clic derecho sobre el nombre de una imagen en el texto, "Renombrar imagen": se actualizan el archivo y los enlaces de todas las notas.
 - El complemento "Renombrar imágenes" renombra de una vez todas las de la nota. Pregunta por cada una (Sí / No / Todas, con una última confirmación); Atrás o Escape lo cancela todo.
 

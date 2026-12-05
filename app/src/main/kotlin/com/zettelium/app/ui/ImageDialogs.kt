@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.zettelium.app.data.storage.AppConfigState
 import com.zettelium.app.i18n.tr
+import com.zettelium.app.parser.Attachments
 import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
@@ -144,16 +145,58 @@ fun ImageRenameDialog(
     )
 }
 
+/**
+ * Image plus lourde que la limite : garder, ou réduire au choix sous [maxKb] Ko ou à un grand côté en
+ * pixels ([dimensions] connues). `onResize(maxKb, maxSide)` : un seul des deux est > 0.
+ */
 @Composable
-fun ImageTooBigDialog(sizeKb: Int, maxKb: Int, canResize: Boolean, onResize: () -> Unit, onKeep: () -> Unit, onDismiss: () -> Unit) {
+fun ImageTooBigDialog(
+    sizeKb: Int,
+    maxKb: Int,
+    dimensions: Pair<Int, Int>?,
+    canResize: Boolean,
+    onResize: (maxKb: Int, maxSide: Int) -> Unit,
+    onKeep: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val longest = dimensions?.let { maxOf(it.first, it.second) } ?: 0
+    var byPixels by remember { mutableStateOf(false) }
+    var kb by remember { mutableStateOf(maxKb.toString()) }
+    var side by remember { mutableStateOf(Attachments.suggestedSide(longest).toString()) }
+    val value = (if (byPixels) side else kb).toIntOrNull() ?: 0
+    val useful = value > 0 && value < (if (byPixels) longest else sizeKb)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("image.tooBigTitle")) },
-        text = { Text(tr(if (canResize) "image.tooBig" else "image.tooBigGif", sizeKb, maxKb)) },
+        text = {
+            Column {
+                Text(tr(if (canResize) "image.tooBig" else "image.tooBigGif", sizeKb, maxKb))
+                dimensions?.let { (w, h) -> Text(tr("image.dimensions", w, h), Modifier.padding(top = 4.dp)) }
+                if (canResize) {
+                    @Composable
+                    fun limit(pixels: Boolean, label: String, text: String, onText: (String) -> Unit) {
+                        Row(Modifier.padding(top = 8.dp).clickable { byPixels = pixels }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = byPixels == pixels, onClick = { byPixels = pixels })
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { onText(it.filter(Char::isDigit).take(6)); byPixels = pixels },
+                                label = { Text(tr(label)) },
+                                singleLine = true,
+                                modifier = Modifier.width(260.dp),
+                            )
+                        }
+                    }
+                    limit(false, "image.limitKb", kb) { kb = it }
+                    if (longest > 0) limit(true, "image.limitPx", side) { side = it }
+                }
+            }
+        },
         confirmButton = {
             Row {
                 TextButton(onClick = onKeep) { Text(tr("image.keep")) }
-                if (canResize) TextButton(onClick = onResize) { Text(tr("image.resize")) }
+                if (canResize) {
+                    TextButton(enabled = useful, onClick = { if (byPixels) onResize(0, value) else onResize(value, 0) }) { Text(tr("image.resize")) }
+                }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("image.cancel")) } },
@@ -164,12 +207,11 @@ fun ImageTooBigDialog(sizeKb: Int, maxKb: Int, canResize: Boolean, onResize: () 
 @Composable
 fun ImageViewerDialog(file: File, onDismiss: () -> Unit) {
     val bitmap = remember(file) { runCatching { org.jetbrains.skia.Image.makeFromEncoded(file.readBytes()).toComposeImageBitmap() }.getOrNull() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(file.name) },
-        text = { bitmap?.let { Image(it, contentDescription = file.name, modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit) } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
-    )
+    if (bitmap == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    ZoomableImageDialog(bitmap, file.name, onDismiss)
 }
 
 @Composable

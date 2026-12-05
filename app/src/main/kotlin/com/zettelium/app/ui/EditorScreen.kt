@@ -588,13 +588,15 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val noteStem = FileRepositoryAccess.baseName(file.name)
     fun noteId(): String? = runCatching { ZettelkastenLinks.extractId(file.name, textFieldValue.text, Regex(config.idPattern.trim())) }.getOrNull()
 
-    fun insertImage(source: File, resize: Boolean) {
+    /** [maxKb] ou [maxSide] > 0 : réduire l'image avant de l'importer. */
+    fun insertImage(source: File, maxKb: Int = 0, maxSide: Int = 0) {
+        val resize = maxKb > 0 || maxSide > 0
         indexScope.launch {
             var ext = source.extension.lowercase().let { if (it == "jpeg") "jpg" else it }
             val bytes = withContext(Dispatchers.IO) {
                 runCatching {
                     val raw = source.readBytes()
-                    if (!resize) raw else ImageFiles.shrink(raw, ext == "png", state.config.imageMaxKb * 1024)
+                    if (!resize) raw else ImageFiles.shrink(raw, ext == "png", maxKb * 1024, maxSide)
                 }.getOrNull()
             }
             if (resize && ext != "png") ext = "jpg"
@@ -618,7 +620,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         when {
             !Attachments.isImageName(source.name) -> editorMessage = tr("image.insertFailed")
             maxKb > 0 && source.length() > maxKb * 1024L -> bigImage = source
-            else -> insertImage(source, resize = false)
+            else -> insertImage(source)
         }
     }
 
@@ -1178,9 +1180,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             ImageTooBigDialog(
                 sizeKb = (source.length() / 1024).toInt(),
                 maxKb = config.imageMaxKb,
+                dimensions = remember(source) { runCatching { ImageFiles.dimensions(source.readBytes()) }.getOrNull() },
                 canResize = source.extension.lowercase() != "gif",
-                onResize = { bigImage = null; insertImage(source, resize = true) },
-                onKeep = { bigImage = null; insertImage(source, resize = false) },
+                onResize = { kb, side -> bigImage = null; insertImage(source, kb, side) },
+                onKeep = { bigImage = null; insertImage(source) },
                 onDismiss = { bigImage = null },
             )
         }

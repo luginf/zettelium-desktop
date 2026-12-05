@@ -92,11 +92,36 @@ object ImageFiles {
         return out.toByteArray()
     }
 
-    /** Version d'au plus [maxBytes] (JPEG, ou PNG si [png]) ; `null` si impossible. Pas pour les GIF. */
-    fun shrink(bytes: ByteArray, png: Boolean, maxBytes: Int): ByteArray? = runCatching {
+    /** Largeur et hauteur affichées (EXIF compris), sans décoder l'image ; `null` si illisible. */
+    fun dimensions(bytes: ByteArray): Pair<Int, Int>? = runCatching {
+        ImageIO.createImageInputStream(ByteArrayInputStream(bytes)).use { stream ->
+            val reader = ImageIO.getImageReaders(stream).asSequence().firstOrNull() ?: return null
+            try {
+                reader.input = stream
+                val w = reader.getWidth(0)
+                val h = reader.getHeight(0)
+                if (exifOrientation(bytes) >= 5) h to w else w to h
+            } finally {
+                reader.dispose()
+            }
+        }
+    }.getOrNull()
+
+    /**
+     * Version d'au plus [maxBytes] (JPEG, ou PNG si [png]) ; `null` si impossible. Pas pour les GIF.
+     * [maxSide] > 0 : grand côté ramené à [maxSide] pixels, un seul encodage, [maxBytes] ignoré.
+     */
+    fun shrink(bytes: ByteArray, png: Boolean, maxBytes: Int, maxSide: Int = 0): ByteArray? = runCatching {
         val read = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
         var image = redraw(read, read.width, read.height, png, AffineTransform())
         image = orient(image, exifOrientation(bytes), png)
+        if (maxSide > 0) {
+            val (width, height) = Attachments.fitSide(image.width, image.height, maxSide)
+            if (width != image.width) {
+                image = redraw(image, width, height, png, AffineTransform.getScaleInstance(width.toDouble() / image.width, height.toDouble() / image.height))
+            }
+            return encode(image, png)
+        }
         repeat(10) {
             val encoded = encode(image, png)
             if (encoded.size <= maxBytes) return encoded
