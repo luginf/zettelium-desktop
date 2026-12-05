@@ -81,6 +81,8 @@ data class AppConfigState(
     val imageLocation: String = "note",
     val imageNaming: String = "original",
     val imageMaxKb: Int = 0,
+    /** Image affichée sous sa ligne dans l'éditeur (hors aperçu). */
+    val editorImagePreview: Boolean = false,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
     val markupPreference: String = "txt2tags",
     /** Dernier dépôt affiché (navigateur ou note). */
@@ -182,6 +184,7 @@ object AppConfig {
             imageLocation = map["image_location"]?.ifBlank { null } ?: "note",
             imageNaming = map["image_naming"]?.ifBlank { null } ?: "original",
             imageMaxKb = map["image_max_kb"]?.toIntOrNull() ?: 0,
+            editorImagePreview = IniConfigStore.bool(map["editor_image_preview"]) ?: false,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
@@ -257,6 +260,7 @@ object AppConfig {
             "image_location" to state.imageLocation,
             "image_naming" to state.imageNaming,
             "image_max_kb" to state.imageMaxKb.toString(),
+            "editor_image_preview" to IniConfigStore.yesNo(state.editorImagePreview),
             KEY_MARKUP to state.markupPreference,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to IniConfigStore.yesNo(state.searchAccentSensitive),
@@ -376,6 +380,7 @@ object DurableConfigStore {
                 "image_location" to state.imageLocation,
                 "image_naming" to state.imageNaming,
                 "image_max_kb" to state.imageMaxKb.toString(),
+                "editor_image_preview" to IniConfigStore.yesNo(state.editorImagePreview),
             )
             File(primaryRepoRoot, FILE_NAME).writeText(IniConfigStore.write(map), Charsets.UTF_8)
         }

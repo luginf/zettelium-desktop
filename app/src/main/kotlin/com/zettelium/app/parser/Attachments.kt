@@ -110,6 +110,50 @@ object Attachments {
     fun decode(path: String): String =
         if ('%' !in path) path else runCatching { java.net.URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrDefault(path)
 
+    /** Ligne réduite à une seule image : [start] et [end] (fin de ligne, `\n` non compris), chemin tel qu'écrit. */
+    data class ImageLine(val start: Int, val end: Int, val path: String)
+
+    /** Lignes qui ne contiennent qu'une image, `[chemin]` ou `![alt](chemin)` (même règle que l'aperçu). */
+    fun imageLines(text: String): List<ImageLine> {
+        val result = ArrayList<ImageLine>()
+        var start = 0
+        while (start <= text.length) {
+            val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            val line = text.substring(start, end).trim()
+            if (line.length > 6 && (line[0] == '[' || line[0] == '!')) {
+                val match = Txt2TagsRegexes.img.matchEntire(line) ?: Txt2TagsRegexes.markdownImg.matchEntire(line)
+                val path = match?.let { it.groups["path"]?.value ?: it.groups["apath"]?.value }
+                if (path != null) result.add(ImageLine(start, end, path))
+            }
+            start = end + 1
+        }
+        return result
+    }
+
+    /**
+     * Flèche haut/bas ([up]) quand la ligne du curseur ou celle visée est une ligne d'image ([images]) :
+     * nouvelle position, même colonne ; `null` ailleurs (comportement normal). L'espace réservé sous
+     * l'image dans l'éditeur bloquerait sinon la flèche.
+     */
+    fun arrowNearImage(text: String, images: List<ImageLine>, caret: Int, up: Boolean): Int? {
+        if (images.isEmpty()) return null
+        val lineStart = text.lastIndexOf('\n', caret - 1) + 1
+        val lineEnd = text.indexOf('\n', caret).let { if (it < 0) text.length else it }
+        val targetStart: Int
+        val targetEnd: Int
+        if (up) {
+            if (lineStart == 0) return null
+            targetEnd = lineStart - 1
+            targetStart = text.lastIndexOf('\n', targetEnd - 1) + 1
+        } else {
+            if (lineEnd >= text.length) return null
+            targetStart = lineEnd + 1
+            targetEnd = text.indexOf('\n', targetStart).let { if (it < 0) text.length else it }
+        }
+        if (images.none { it.start == lineStart || it.start == targetStart }) return null
+        return minOf(targetStart + (caret - lineStart), targetEnd)
+    }
+
     /** Taille ramenée pour que le grand côté ne dépasse pas [maxSide] (proportions gardées). */
     fun fitSide(width: Int, height: Int, maxSide: Int): Pair<Int, Int> {
         val longest = maxOf(width, height)

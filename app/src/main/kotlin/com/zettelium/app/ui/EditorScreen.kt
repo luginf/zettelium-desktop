@@ -10,6 +10,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1291,6 +1294,14 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     }
                 }
                 var editorLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                var editorWidthPx by remember { mutableStateOf(0) }
+                val editorImages = rememberEditorImages(config.editorImagePreview && !previewMode, textFieldValue.text, root, noteFolder, editorWidthPx)
+                var zoomedImage by remember { mutableStateOf<EditorImage?>(null) }
+                val density = LocalDensity.current
+                val shownTransformation = if (editorImages.isEmpty()) transformation else EditorImageTransformation(
+                    transformation,
+                    editorImages.map { it.line to editorImageLineHeight(it, density) },
+                )
                 // Curseur actif dès l'ouverture, sauf si la barre de recherche attend la frappe.
                 val editorFocus = remember { FocusRequester() }
                 LaunchedEffect(screen.relativePath, pendingUnlock, showSearch) {
@@ -1341,7 +1352,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                         BasicTextField(
                             value = textFieldValue,
                             onValueChange = { updateContent(it) },
-                            visualTransformation = transformation,
+                            visualTransformation = shownTransformation,
                             textStyle = TextStyle(
                                 color = textColor,
                                 fontFamily = fontFamily,
@@ -1351,6 +1362,20 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             cursorBrush = SolidColor(textColor),
                             onTextLayout = { editorLayout = it },
                             modifier = Modifier.fillMaxWidth().focusRequester(editorFocus)
+                                .onSizeChanged { editorWidthPx = it.width }
+                                // Flèches haut/bas autour d'une image affichée : sinon bloquées par l'espace réservé.
+                                .onPreviewKeyEvent { event ->
+                                    val up = event.key == androidx.compose.ui.input.key.Key.DirectionUp
+                                    if (editorImages.isEmpty() || event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown ||
+                                        event.isShiftPressed || event.isCtrlPressed || event.isAltPressed ||
+                                        !(up || event.key == androidx.compose.ui.input.key.Key.DirectionDown) ||
+                                        !textFieldValue.selection.collapsed
+                                    ) return@onPreviewKeyEvent false
+                                    val target = Attachments.arrowNearImage(textFieldValue.text, editorImages.map { it.line }, textFieldValue.selection.start, up)
+                                        ?: return@onPreviewKeyEvent false
+                                    textFieldValue = textFieldValue.copy(selection = TextRange(target))
+                                    true
+                                }
                                 // Clic milieu : colle la sélection primaire à l'endroit cliqué.
                                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                                     if (event.button != PointerButton.Tertiary) return@onPointerEvent
@@ -1376,8 +1401,13 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             },
                         )
                     }
+                    EditorImagesOverlay(editorImages, editorLayout, textFieldValue.text.length) { zoomedImage = it }
                   }
                   ContentScrollbar(editorScroll)
+                  zoomedImage?.let { image ->
+                      val full = remember(image) { loadRepoImage(root, noteFolder, image.line.path) ?: image.bitmap }
+                      ZoomableImageDialog(full, Attachments.decode(image.line.path).substringAfterLast('/')) { zoomedImage = null }
+                  }
                 }
             }
         }

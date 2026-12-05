@@ -82,4 +82,26 @@ class AttachmentsTest {
         assertEquals(600, Attachments.suggestedSide(800))
         assertEquals(1, Attachments.suggestedSide(1))
     }
+
+    @Test
+    fun `lines reduced to one image`() {
+        val text = "titre\n[a.png]\n  ![x](<media/b c.jpg>)  \nvoir [a.png] ici\n[a.png] [b.png]\n![](d.gif)"
+        assertEquals(
+            listOf(Attachments.ImageLine(6, 13, "a.png"), Attachments.ImageLine(14, 39, "media/b c.jpg"), Attachments.ImageLine(73, 83, "d.gif")),
+            Attachments.imageLines(text),
+        )
+        assertEquals(emptyList<Attachments.ImageLine>(), Attachments.imageLines(""))
+    }
+
+    @Test
+    fun `arrows across an image line keep the column`() {
+        val text = "avant\n[photo.png]\naprès\nfin"
+        val images = Attachments.imageLines(text)
+        assertEquals(6, Attachments.arrowNearImage(text, images, 0, up = false))
+        assertEquals(20, Attachments.arrowNearImage(text, images, 8, up = false))
+        assertEquals(8, Attachments.arrowNearImage(text, images, 20, up = true))
+        assertEquals(3, Attachments.arrowNearImage(text, images, 9, up = true))
+        assertEquals(null, Attachments.arrowNearImage(text, images, 20, up = false))
+        assertEquals(null, Attachments.arrowNearImage(text, images, 2, up = true))
+    }
 }

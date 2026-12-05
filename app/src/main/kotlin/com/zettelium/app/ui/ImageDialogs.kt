@@ -221,6 +221,10 @@ fun ImageSettings(config: AppConfigState, update: ((AppConfigState) -> AppConfig
         Checkbox(checked = config.listImages, onCheckedChange = { checked -> update { it.copy(listImages = checked) } })
         Text(tr("settings.listImages"))
     }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = config.editorImagePreview, onCheckedChange = { checked -> update { it.copy(editorImagePreview = checked) } })
+        Text(tr("settings.editorImagePreview"))
+    }
     @Composable
     fun choice(selected: Boolean, label: String, onClick: () -> Unit) {
         Row(Modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
