@@ -214,7 +214,7 @@ ListScrollbar(listState)
 
 /** Décode un fichier image local — `null` silencieux si absent/invalide (voir doc de fichier). */
 private fun loadImageBitmap(baseDir: File, path: String): ImageBitmap? = runCatching {
-    val file = File(baseDir, path).canonicalFile
+    val file = File(baseDir, com.zettelium.app.parser.Attachments.decode(path)).canonicalFile
     if (!file.isFile) return@runCatching null
     org.jetbrains.skia.Image.makeFromEncoded(file.readBytes()).toComposeImageBitmap()
 }.getOrNull()
