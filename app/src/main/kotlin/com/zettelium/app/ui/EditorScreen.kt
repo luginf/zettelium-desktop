@@ -883,6 +883,24 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             }.toMap()
         }
     }
+    // Retour de l'aperçu à l'édition : le curseur va au texte affiché en haut de l'aperçu.
+    var wasPreview by remember(screen.relativePath) { mutableStateOf(previewMode) }
+    var alignCursorTop by remember(screen.relativePath) { mutableStateOf(false) }
+    LaunchedEffect(previewMode) {
+        if (wasPreview && !previewMode && loaded) {
+            val text = textFieldValue.text
+            val first = previewListState.firstVisibleItemIndex
+            val parsed = withContext(Dispatchers.Default) {
+                runCatching { Txt2TagsParser.parse(text, keepBlankLines = true, markdown = markdown) }.getOrDefault(emptyList())
+            }
+            val offset = sourceOffsetOfBlock(text, parsed, first)
+            if (first > 0 && text == textFieldValue.text) {
+                textFieldValue = textFieldValue.copy(selection = TextRange(offset))
+                alignCursorTop = true
+            }
+        }
+        wasPreview = previewMode
+    }
     val headingBlockIndices = remember(blocks) { blocks.withIndex().filter { it.value is Heading }.map { it.index } }
     val coroutineScope = rememberCoroutineScope()
 
@@ -966,7 +984,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val highlightOn = config.syntaxHighlighting
     val transformation: androidx.compose.ui.text.input.VisualTransformation = remember(headingColor, commentColor, markupColor, markdown, largeNote, highlightWindow, highlightOn) {
         if (highlightOn) SyntaxHighlightTransformation(headingColor, commentColor, markupColor, markdown, largeNote, highlightWindow)
-        else androidx.compose.ui.text.input.VisualTransformation.None
+        else TabsOnlyTransformation(commentColor)
     }
     // Voir doc de `maxHeadingSizeProportion` : sans ce plancher, une `lineHeight` calculée
     // seulement depuis `editorFontSize`/`editorLineSpacing` compresserait un titre de niveau 1
@@ -1274,41 +1292,6 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
         }
 
-        if (config.editorToolbar && !previewMode) {
-            val markdown = config.markupPreference == "markdown"
-            val actions: List<Triple<String, String, () -> Unit>> = listOf(
-                Triple("H1", "editor.formatHeading1") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } },
-                Triple("H2", "editor.formatHeading2") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } },
-                Triple("H3", "editor.formatHeading3") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3, markdown) } },
-                Triple("B", "editor.formatBold") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "**") } },
-                Triple("I", "editor.formatItalic") { applyFormatting { t, s, e -> EditorFormatting.toggleItalic(t, s, e, markdown) } },
-                Triple("U", "editor.formatUnderline") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "__") } },
-                Triple("S", "editor.formatStrikethrough") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, if (markdown) "~~" else "--") } },
-                Triple("%", "editor.formatComment") { applyFormatting { t, s, e -> EditorFormatting.toggleComment(t, s, e, markdown) } },
-                Triple("-", "editor.formatList") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- ") } },
-                Triple("[ ]", "editor.formatChecklist") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- [ ] ") } },
-                Triple(">", "editor.formatIndent") { applyFormatting { t, s, e -> EditorFormatting.indentListLines(t, s, e) } },
-                Triple("<", "editor.formatDedent") { applyFormatting { t, s, e -> EditorFormatting.dedentListLines(t, s, e) } },
-                Triple("@", "editor.formatDate") { insertAtCursor(LocalDate.now().toString()) },
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                for ((label, tip, action) in actions) {
-                    Tip(tr(tip)) {
-                        TextButton(
-                            onClick = action,
-                            modifier = Modifier.focusProperties { canFocus = false },
-                            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) { Text(label, fontWeight = FontWeight.Bold) }
-                    }
-                }
-            }
-        }
-
         if (showSearch && !previewMode) {
             val searchFocus = remember { FocusRequester() }
             // (Ré)ouverture : texte précédent sélectionné, la frappe le remplace.
@@ -1461,6 +1444,14 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     if (bottom > current + viewportPx) editorScroll.scrollTo(bottom - viewportPx + padTopPx)
                     else if (top < current) editorScroll.scrollTo((top - padTopPx).coerceAtLeast(0))
                 }
+                // Retour de l'aperçu : la ligne du curseur en haut de la zone visible.
+                LaunchedEffect(alignCursorTop, editorLayout, viewportPx) {
+                    val layout = editorLayout ?: return@LaunchedEffect
+                    if (!alignCursorTop || viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@LaunchedEffect
+                    val rect = layout.getCursorRect(textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length))
+                    editorScroll.scrollTo(rect.top.toInt().coerceAtLeast(0))
+                    alignCursorTop = false
+                }
                 LaunchedEffect(largeNote, viewportPx) {
                     if (!largeNote) { highlightWindow = null; return@LaunchedEffect }
                     snapshotFlow { editorScroll.value to editorLayout }.collect { (scroll, layout) ->
@@ -1555,6 +1546,41 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                   }
                 }
             }
+
+        if (config.editorToolbar && !previewMode) {
+            val markdown = config.markupPreference == "markdown"
+            val actions: List<Triple<String, String, () -> Unit>> = listOf(
+                Triple("H1", "editor.formatHeading1") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } },
+                Triple("H2", "editor.formatHeading2") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } },
+                Triple("H3", "editor.formatHeading3") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3, markdown) } },
+                Triple("B", "editor.formatBold") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "**") } },
+                Triple("I", "editor.formatItalic") { applyFormatting { t, s, e -> EditorFormatting.toggleItalic(t, s, e, markdown) } },
+                Triple("U", "editor.formatUnderline") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "__") } },
+                Triple("S", "editor.formatStrikethrough") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, if (markdown) "~~" else "--") } },
+                Triple("%", "editor.formatComment") { applyFormatting { t, s, e -> EditorFormatting.toggleComment(t, s, e, markdown) } },
+                Triple("-", "editor.formatList") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- ") } },
+                Triple("[ ]", "editor.formatChecklist") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- [ ] ") } },
+                Triple(">", "editor.formatIndent") { applyFormatting { t, s, e -> EditorFormatting.indentListLines(t, s, e) } },
+                Triple("<", "editor.formatDedent") { applyFormatting { t, s, e -> EditorFormatting.dedentListLines(t, s, e) } },
+                Triple("@", "editor.formatDate") { insertAtCursor(LocalDate.now().toString()) },
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                for ((label, tip, action) in actions) {
+                    Tip(tr(tip)) {
+                        TextButton(
+                            onClick = action,
+                            modifier = Modifier.focusProperties { canFocus = false },
+                            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) { Text(label, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
         }
     }
 

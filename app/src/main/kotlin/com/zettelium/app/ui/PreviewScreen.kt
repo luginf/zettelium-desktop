@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -230,11 +231,13 @@ private fun PreviewImageView(baseDir: File, path: String, modifier: Modifier = M
 @Composable
 private fun PreviewBitmap(bitmap: ImageBitmap, path: String, modifier: Modifier = Modifier) {
     var zoomed by remember { mutableStateOf(false) }
+    // Taille d'origine au plus : une petite image n'est pas étirée sur toute la largeur.
+    val naturalWidth = with(androidx.compose.ui.platform.LocalDensity.current) { bitmap.width.toDp() }
     Image(
         bitmap = bitmap,
         contentDescription = null,
         // Pas `clickable` : le focus pris au clic fait défiler l'aperçu jusqu'à l'image.
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.widthIn(max = naturalWidth).fillMaxWidth()
             .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
             .pointerInput(Unit) { detectTapGestures(onTap = { zoomed = true }) },
         contentScale = ContentScale.FillWidth,

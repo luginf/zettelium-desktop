@@ -1351,5 +1351,7 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
 - `large_note_editor` : activé par défaut (n'est plus expérimental), décochable ; les menus/dialogues Compose masquent l'éditeur Swing (copie figée via `Robot`) ; Compose reprend parfois le focus AWT, d'où `keepFocus` dans `LargeTextEditor`. Plus de `compose.layers.type=WINDOW`.
 - `auto_save` / `auto_save_minutes` (défaut non / 5) : boucle dans `EditorScreen`, jamais en cas de conflit disque.
 - `software_rendering` : pose `skiko.renderApi=SOFTWARE` dans `main()` (redémarrage requis ; l'env `SKIKO_RENDER_API` reste prioritaire).
-- `editor_toolbar` : barre H1-H3, B, I, U, S, commentaire, liste, case, indentation, date (boutons non focalisables).
+- `editor_toolbar` : barre H1-H3, B, I, U, S, commentaire, liste, case, indentation, date (boutons non focalisables), en bas de l'éditeur juste au-dessus des onglets.
+- Tabulations : `showTabs`/`TabsOnlyTransformation` (`SyntaxHighlighting.kt`) les affichent en `→` (même longueur, `OffsetMapping.Identity` reste valide) ; éditeur Swing non concerné (pas de carré).
+- Retour aperçu vers édition : `PreviewSourceMap.sourceOffsetOfBlock` retrouve la ligne source du premier bloc visible (recherche du début de son texte, les blocs n'ont pas de position) ; le curseur y va et la vue s'aligne dessus.
 - Non vérifié sur le poste d'Alan : tout ce qui précède (testé sous Xvfb seulement).

@@ -203,5 +203,30 @@ class SyntaxHighlightTransformation(
     private val window: IntRange? = null,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText =
-        TransformedText(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor, markdown, limitToWindow, window), OffsetMapping.Identity)
+        TransformedText(
+            showTabs(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor, markdown, limitToWindow, window), commentColor),
+            OffsetMapping.Identity,
+        )
+}
+
+/** Sans coloration : seulement les tabulations rendues visibles. */
+class TabsOnlyTransformation(private val color: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText =
+        TransformedText(showTabs(text, color), OffsetMapping.Identity)
+}
+
+const val TAB_GLYPH = '\u2192'
+
+/** Une tabulation (carré dans la police) devient une flèche, même longueur : les décalages restent identiques. */
+fun showTabs(text: AnnotatedString, color: Color): AnnotatedString {
+    val raw = text.text
+    if ('\t' !in raw) return text
+    return buildAnnotatedString {
+        append(AnnotatedString(raw.replace('\t', TAB_GLYPH), text.spanStyles, text.paragraphStyles))
+        var i = raw.indexOf('\t')
+        while (i >= 0) {
+            addStyle(SpanStyle(color = color), i, i + 1)
+            i = raw.indexOf('\t', i + 1)
+        }
+    }
 }
