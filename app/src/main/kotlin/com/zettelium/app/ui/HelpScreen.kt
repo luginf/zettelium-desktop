@@ -32,6 +32,8 @@ import java.io.File
 
 private const val PROJECT_URL = "https://github.com/luginf/zettelium-desktop"
 private const val WEB_URL = "https://github.com/luginf/zettelium-web"
+private const val PLUGINS_URL = "https://github.com/luginf/zettelium-plugins"
+private const val ANDROID_URL = "https://github.com/luginf/zettelium-android"
 
 private fun openUrl(url: String) {
     runCatching {
@@ -75,7 +77,9 @@ fun HelpScreen(state: ZetteliumAppState) {
             Spacer(Modifier.width(8.dp))
             Text(tr("help.title"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             LinkButton(tr("help.project"), PROJECT_URL)
+            LinkButton("Zettelium Android", ANDROID_URL)
             LinkButton("Zettelium Web", WEB_URL)
+            LinkButton("Zettelium Plugins", PLUGINS_URL)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             PreviewContent(

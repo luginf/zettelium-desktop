@@ -222,6 +222,12 @@ fun LargeTextEditor(
             if (st.applying || !st.ready) return@addCaretListener
             emit(st.lastText, TextRange(pane.caret.mark, pane.caret.dot))
         }
+        // Montage tardif dans la fenêtre (changement d'onglet) : prendre le focus dès que le champ est visible.
+        pane.addHierarchyListener { e ->
+            if (e.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && pane.isShowing && st.keepFocus) {
+                SwingUtilities.invokeLater { if (st.keepFocus) pane.requestFocusInWindow() }
+            }
+        }
         pane.addFocusListener(object : FocusAdapter() {
             override fun focusGained(e: FocusEvent) = focusNow(true)
             override fun focusLost(e: FocusEvent) {

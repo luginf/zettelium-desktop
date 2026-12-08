@@ -507,6 +507,29 @@ private fun EditorSettings(state: ZetteliumAppState) {
                 Checkbox(checked = config.largeNoteEditor, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(largeNoteEditor = checked) } })
                 Text(tr("settings.largeNoteEditor"))
             }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = config.editorToolbar, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(editorToolbar = checked) } })
+                Text(tr("settings.editorToolbar"))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = config.autoSave, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(autoSave = checked) } })
+                Text(tr("settings.autoSave"))
+            }
+            if (config.autoSave) {
+                FloatStepperRow(
+                    label = tr("settings.autoSaveMinutes"),
+                    value = config.autoSaveMinutes.toFloat(),
+                    step = 1f,
+                    min = 1f,
+                    max = 60f,
+                    decimals = 0,
+                    onValueChange = { v -> state.updateConfig { c -> c.copy(autoSaveMinutes = v.toInt().coerceIn(1, 60)) } },
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = config.softwareRendering, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(softwareRendering = checked) } })
+                Text(tr("settings.softwareRendering"))
+            }
 
             // --- Aperçu : rendu de la prévisualisation, indépendant de l'éditeur ---
             Spacer(Modifier.height(16.dp))

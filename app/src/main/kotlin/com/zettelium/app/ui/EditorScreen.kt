@@ -133,6 +133,9 @@ import com.zettelium.app.plugin.openPluginHtmlPage
 import com.zettelium.app.plugin.stripPluginCursorMarker
 import com.zettelium.app.crypto.NoteCrypto
 import com.zettelium.app.data.storage.NoteFavoritesStore
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -538,6 +541,17 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     LaunchedEffect(dirty) {
         state.hasUnsavedChanges = dirty
         state.saveCurrentEditor = if (dirty) { { save() } } else null
+    }
+    // Enregistrement automatique : jamais si le fichier a changé sur le disque (conflit à arbitrer à la main).
+    LaunchedEffect(config.autoSave, config.autoSaveMinutes, screen.relativePath) {
+        if (!config.autoSave) return@LaunchedEffect
+        while (true) {
+            delay(config.autoSaveMinutes.coerceIn(1, 60) * 60_000L)
+            if (!dirty || !loaded || conflictSource != null || pendingUnlock != null) continue
+            val diskMtime = if (file.exists()) file.lastModified() else 0L
+            val action = ExternalChangeDetector.evaluate(diskMtime, baselineMtime, ignoredExternalMtime, dirty = true)
+            if (action != ExternalChangeDetector.Action.CONFLICT) save()
+        }
     }
     DisposableEffect(screen.relativePath) {
         onDispose {
@@ -1258,6 +1272,41 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         }
         editorMessage?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        }
+
+        if (config.editorToolbar && !previewMode) {
+            val markdown = config.markupPreference == "markdown"
+            val actions: List<Triple<String, String, () -> Unit>> = listOf(
+                Triple("H1", "editor.formatHeading1") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } },
+                Triple("H2", "editor.formatHeading2") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } },
+                Triple("H3", "editor.formatHeading3") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3, markdown) } },
+                Triple("B", "editor.formatBold") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "**") } },
+                Triple("I", "editor.formatItalic") { applyFormatting { t, s, e -> EditorFormatting.toggleItalic(t, s, e, markdown) } },
+                Triple("U", "editor.formatUnderline") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "__") } },
+                Triple("S", "editor.formatStrikethrough") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, if (markdown) "~~" else "--") } },
+                Triple("%", "editor.formatComment") { applyFormatting { t, s, e -> EditorFormatting.toggleComment(t, s, e, markdown) } },
+                Triple("-", "editor.formatList") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- ") } },
+                Triple("[ ]", "editor.formatChecklist") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- [ ] ") } },
+                Triple(">", "editor.formatIndent") { applyFormatting { t, s, e -> EditorFormatting.indentListLines(t, s, e) } },
+                Triple("<", "editor.formatDedent") { applyFormatting { t, s, e -> EditorFormatting.dedentListLines(t, s, e) } },
+                Triple("@", "editor.formatDate") { insertAtCursor(LocalDate.now().toString()) },
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                for ((label, tip, action) in actions) {
+                    Tip(tr(tip)) {
+                        TextButton(
+                            onClick = action,
+                            modifier = Modifier.focusProperties { canFocus = false },
+                            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) { Text(label, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
         }
 
         if (showSearch && !previewMode) {

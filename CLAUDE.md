@@ -1345,3 +1345,11 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
 - Option expérimentale `large_note_editor` (désactivée par défaut, Réglages > Éditeur, redémarrage requis) : au-delà de 100 000 caractères, `LargeTextEditor.kt` remplace le champ par un `JTextPane` dans un `SwingPanel` (mise en page paragraphe par paragraphe, environ 26-30 ms par touche). La valeur Compose reste la source de vérité ; coloration ligne par ligne (les blocs de code ne sont pris en compte qu'à l'ouverture), pas d'images dans l'éditeur.
 - Un composant Swing passe AU-DESSUS des menus et dialogues Compose : `main()` pose `compose.layers.type=WINDOW` quand l'option est active (vérifié sous Xvfb ; `compose.interop.blending` n'aide pas). Conséquences : menus/dialogues dans leurs propres fenêtres, focus clavier rendu à la zone Compose à l'ouverture de la recherche (`findSkiaLayer`), raccourcis réglables relayés par un `KeyListener` (`state.runShortcut`), Ctrl+Z/Y vers `EditorUndoStack`.
 - Non vérifié : sur écran réel (GPU, compositeur), fermeture d'un menu Compose par un clic dans l'éditeur Swing, coins noirs des menus sans compositeur.
+
+## Réglages ajoutés (2026-12-08)
+
+- `large_note_editor` : activé par défaut (n'est plus expérimental), décochable ; les menus/dialogues Compose masquent l'éditeur Swing (copie figée via `Robot`) ; Compose reprend parfois le focus AWT, d'où `keepFocus` dans `LargeTextEditor`. Plus de `compose.layers.type=WINDOW`.
+- `auto_save` / `auto_save_minutes` (défaut non / 5) : boucle dans `EditorScreen`, jamais en cas de conflit disque.
+- `software_rendering` : pose `skiko.renderApi=SOFTWARE` dans `main()` (redémarrage requis ; l'env `SKIKO_RENDER_API` reste prioritaire).
+- `editor_toolbar` : barre H1-H3, B, I, U, S, commentaire, liste, case, indentation, date (boutons non focalisables).
+- Non vérifié sur le poste d'Alan : tout ce qui précède (testé sous Xvfb seulement).

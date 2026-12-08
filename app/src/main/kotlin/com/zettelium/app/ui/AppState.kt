@@ -147,6 +147,16 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
             }
             ShortcutAction.NEXT_TAB -> leave?.invoke { cycleTab(1) } ?: return false
             ShortcutAction.PREVIOUS_TAB -> leave?.invoke { cycleTab(-1) } ?: return false
+            ShortcutAction.QUICK_OPEN -> {
+                val repoId = when (val s = screen) {
+                    is Screen.Editor -> s.repositoryId
+                    is Screen.Browser -> s.repositoryId
+                    is Screen.Search -> return false
+                    else -> null
+                }
+                val open = { screen = Screen.Search(repoId, SearchMode.NAME) }
+                if (screen is Screen.Editor) leave?.invoke(open) ?: return false else open()
+            }
             // Dans une note : recherche dans la note ; ailleurs : recherche de fichiers.
             ShortcutAction.SEARCH -> when (val s = screen) {
                 is Screen.Editor -> return editorShortcuts?.invoke(action) ?: false

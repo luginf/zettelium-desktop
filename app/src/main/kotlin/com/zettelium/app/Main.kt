@@ -48,8 +48,13 @@ private fun KeyEvent.toChord() = KeyChord(key.keyCode, isCtrlPressed, isAltPress
  * ici — round Phase 3-6.
  */
 fun main() {
+    val cfg = runCatching { AppConfig.load() }.getOrNull()
+    // Rendu logiciel : doit être choisi avant le premier chargement de Skiko.
+    if (cfg?.softwareRendering == true && System.getenv("SKIKO_RENDER_API") == null) {
+        System.setProperty("skiko.renderApi", "SOFTWARE")
+    }
     // Éditeur Swing des gros textes : même rendu du texte pour la mesure (position du curseur) et le dessin.
-    if (runCatching { AppConfig.load().largeNoteEditor }.getOrDefault(false)) {
+    if (cfg?.largeNoteEditor != false) {
         System.setProperty("awt.useSystemAAFontSettings", "on")
         System.setProperty("swing.aatext", "true")
     }
@@ -80,6 +85,13 @@ private fun runApp() = application {
                     if (appState.runShortcut(chord)) typed[0] = true
                     return@Window true
                 }
+                // Alt+flèche : le champ de texte la consommerait avant l'onKeyEvent ci-dessous.
+                if (event.type == KeyEventType.KeyDown && chord.alt && !chord.ctrl &&
+                    (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) && appState.runShortcut(chord)
+                ) {
+                    typed[0] = true
+                    return@Window true
+                }
                 // Alt+lettre produit aussi un caractère, qui écraserait l'effet du raccourci.
                 typed[0] && event.type == KeyEventType.Unknown
             } else {
@@ -105,8 +117,8 @@ private fun runApp() = application {
         ) {
             ZetteliumApp(state = appState, onTitleChange = { windowTitle = it })
 
-            // Éditeur rapide actif : menus et dialogues Compose sont des fenêtres séparées dont l'affichage
-            // dépend du gestionnaire de fenêtres ; cette confirmation passe donc par une boîte Swing native.
+            // Éditeur rapide actif : un composant Swing se dessine au-dessus des dialogues Compose
+            // (et cette confirmation n'est pas gérée par l'écran de l'éditeur) ; boîte Swing native.
             if (showExitConfirm && appState.config.largeNoteEditor) {
                 LaunchedEffect(Unit) {
                     val options = arrayOf(tr("editor.saveAndLeave"), tr("editor.discard"), tr("editor.cancel"))

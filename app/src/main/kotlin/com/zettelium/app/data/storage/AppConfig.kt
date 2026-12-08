@@ -85,8 +85,15 @@ data class AppConfigState(
     val editorImagePreview: Boolean = false,
     /** Coloration syntaxique de l'éditeur (désactivable : gros fichiers). */
     val syntaxHighlighting: Boolean = true,
-    /** Éditeur Swing pour les très gros textes (le champ Compose remet tout le texte en page à chaque frappe). Expérimental ; exige `compose.layers.type=WINDOW`, posé au démarrage dans `main()`. */
-    val largeNoteEditor: Boolean = false,
+    /** Éditeur Swing pour les très gros textes (le champ Compose remet tout le texte en page à chaque frappe). */
+    val largeNoteEditor: Boolean = true,
+    /** Enregistrement automatique des notes modifiées, toutes les [autoSaveMinutes] minutes. */
+    val autoSave: Boolean = false,
+    val autoSaveMinutes: Int = 5,
+    /** Rendu logiciel de Skia (contourne les plantages de pilotes GPU) ; lu au démarrage. */
+    val softwareRendering: Boolean = false,
+    /** Barre d'outils de mise en forme au-dessus de l'éditeur. */
+    val editorToolbar: Boolean = false,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
     val markupPreference: String = "txt2tags",
     /** Dernier dépôt affiché (navigateur ou note). */
@@ -190,7 +197,11 @@ object AppConfig {
             imageMaxKb = map["image_max_kb"]?.toIntOrNull() ?: 0,
             editorImagePreview = IniConfigStore.bool(map["editor_image_preview"]) ?: false,
             syntaxHighlighting = IniConfigStore.bool(map["syntax_highlighting"]) ?: true,
-            largeNoteEditor = IniConfigStore.bool(map["large_note_editor"]) ?: false,
+            largeNoteEditor = IniConfigStore.bool(map["large_note_editor"]) ?: true,
+            autoSave = IniConfigStore.bool(map["auto_save"]) ?: false,
+            autoSaveMinutes = (map["auto_save_minutes"]?.toIntOrNull() ?: 5).coerceIn(1, 60),
+            softwareRendering = IniConfigStore.bool(map["software_rendering"]) ?: false,
+            editorToolbar = IniConfigStore.bool(map["editor_toolbar"]) ?: false,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
@@ -269,6 +280,10 @@ object AppConfig {
             "editor_image_preview" to IniConfigStore.yesNo(state.editorImagePreview),
             "syntax_highlighting" to IniConfigStore.yesNo(state.syntaxHighlighting),
             "large_note_editor" to IniConfigStore.yesNo(state.largeNoteEditor),
+            "auto_save" to IniConfigStore.yesNo(state.autoSave),
+            "auto_save_minutes" to state.autoSaveMinutes.toString(),
+            "software_rendering" to IniConfigStore.yesNo(state.softwareRendering),
+            "editor_toolbar" to IniConfigStore.yesNo(state.editorToolbar),
             KEY_MARKUP to state.markupPreference,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to IniConfigStore.yesNo(state.searchAccentSensitive),
