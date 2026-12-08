@@ -41,6 +41,16 @@ Tests: `./gradlew :app:test`
 
 The configuration is stored in `~/.config/zettelium/`.
 
+## Troubleshooting
+
+If the app crashes with a `SIGSEGV` in the graphics driver (seen with the proprietary NVIDIA driver, in `libnvidia-glcore`, during OpenGL rendering), launch it with software rendering:
+
+```sh
+SKIKO_RENDER_API=SOFTWARE ./zettelium-desktop.sh
+```
+
+This avoids the GPU driver but is slower, especially on very large notes.
+
 ## AppImage
 
 `./build-appimage.sh` (appimagetool, zsync, curl, python3, inkscape) produces `app/build/appimage/Zettelium-x86_64.AppImage`.

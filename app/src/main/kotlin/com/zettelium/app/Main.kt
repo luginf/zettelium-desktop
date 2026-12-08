@@ -5,11 +5,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import com.zettelium.app.data.storage.AppConfig
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.KeyEventType
@@ -45,7 +47,16 @@ private fun KeyEvent.toChord() = KeyChord(key.keyCode, isCtrlPressed, isAltPress
  * `EditorScreen.requestLeave`, pour une expérience cohérente). Gap noté Phase 2, comblé
  * ici — round Phase 3-6.
  */
-fun main() = application {
+fun main() {
+    // Éditeur Swing des gros textes : même rendu du texte pour la mesure (position du curseur) et le dessin.
+    if (runCatching { AppConfig.load().largeNoteEditor }.getOrDefault(false)) {
+        System.setProperty("awt.useSystemAAFontSettings", "on")
+        System.setProperty("swing.aatext", "true")
+    }
+    runApp()
+}
+
+private fun runApp() = application {
     val appState = remember { ZetteliumAppState() }
     var windowTitle by remember { mutableStateOf("Zettelium") }
     var showExitConfirm by remember { mutableStateOf(false) }
@@ -94,7 +105,23 @@ fun main() = application {
         ) {
             ZetteliumApp(state = appState, onTitleChange = { windowTitle = it })
 
-            if (showExitConfirm) {
+            // Éditeur rapide actif : menus et dialogues Compose sont des fenêtres séparées dont l'affichage
+            // dépend du gestionnaire de fenêtres ; cette confirmation passe donc par une boîte Swing native.
+            if (showExitConfirm && appState.config.largeNoteEditor) {
+                LaunchedEffect(Unit) {
+                    val options = arrayOf(tr("editor.saveAndLeave"), tr("editor.discard"), tr("editor.cancel"))
+                    val choice = javax.swing.JOptionPane.showOptionDialog(
+                        null, tr("editor.unsavedMessage"), tr("editor.unsavedTitle"),
+                        javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE,
+                        null, options, options[0],
+                    )
+                    showExitConfirm = false
+                    when (choice) {
+                        0 -> { appState.saveCurrentEditor?.invoke(); exitApplication() }
+                        1 -> exitApplication()
+                    }
+                }
+            } else if (showExitConfirm) {
                 AlertDialog(
                     onDismissRequest = { showExitConfirm = false },
                     title = { Text(tr("editor.unsavedTitle")) },

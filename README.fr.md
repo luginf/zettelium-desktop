@@ -41,6 +41,16 @@ Tests : `./gradlew :app:test`
 
 La configuration est enregistrée dans `~/.config/zettelium/`.
 
+## Dépannage
+
+Si l'application plante avec un `SIGSEGV` dans le pilote graphique (observé avec le pilote NVIDIA propriétaire, dans `libnvidia-glcore`, pendant le rendu OpenGL), la lancer avec le rendu logiciel :
+
+```sh
+SKIKO_RENDER_API=SOFTWARE ./zettelium-desktop.sh
+```
+
+Cela évite le pilote GPU mais est plus lent, surtout sur les très grosses notes.
+
 ## AppImage
 
 `./build-appimage.sh` (appimagetool, zsync, curl, python3, inkscape) produit `app/build/appimage/Zettelium-x86_64.AppImage`.

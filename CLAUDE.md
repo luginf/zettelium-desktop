@@ -1329,3 +1329,19 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
 - Android (`EditorImageSpan.kt`) : `LineHeightSpan` + `LineBackgroundSpan` sur la ligne, `\n` compris ; posé dans le même passage différé (300 ms) que la coloration ; bitmaps décodés à 1024 px une fois par chemin. Appui : `FlingEditText.imageTapListener`, l'appui est annulé pour l'EditText (ni curseur ni clavier).
 - Web : non fait. Le `<textarea>` a une hauteur de ligne unique et `#ed-highlight` doit rester aligné dessus ; la clé est seulement lue et réécrite dans `zettelium.ini` pour ne pas l'effacer.
 - Vérifié : desktop sous xvfb (image affichée, frappe au-dessus, flèches, clic sur le texte, clic sur l'image). Android : compilé et testé, pas essayé sur téléphone.
+
+## Gestion des images et orphelines (2026-12-06)
+
+- Menu ⋮ de l'éditeur, Maintenance, "Gérer les images" : onglet "Cette note" (effacer une image à la fois : la ligne de lien est retirée du texte par `applyNewText`, donc annulable, et le fichier est effacé) et onglet "Orphelines" (dépôt, aucune case cochée d'avance, confirmation avec nombre et Ko). Menu du dépôt : "Images orphelines". Android (`ImageManager.kt`, `ImageAudit.kt`, `scanImagesAndNotes`) et web (`image-manager.js`) ont le même outil.
+- Effacement définitif, après confirmation. Détection volontairement prudente (`Attachments.mentionedImageNames` : un nom d'image cité n'importe où, même sans lien ou après une espace, compte comme utilisé). Fichiers réels analysés (pas l'index), `backups/` et `plugins/` ignorés. Notes chiffrées ou illisibles comptées, avertissement affiché.
+- Correctif d'images décalées dans l'éditeur : Android, `EditorImageSpan` implémente `UpdateLayout` (sinon les lignes ne sont pas remesurées à la pose du span) ; desktop, l'overlay attend que le layout porte tous les `ParagraphStyle`.
+- Vérifié : desktop sous xvfb (dialogue, effacement d'une image, orphelines, cases, confirmation) ; web par CDP sur un dépôt OPFS ; Android : compilé et testé, pas essayé sur téléphone.
+
+## Très gros fichiers (2026-12-08)
+
+- Cause de la lenteur à la frappe (note de 90 000 mots, 500 Ko) : le `BasicTextField` remet TOUT le texte en page à chaque frappe (Skia `Paragraph.layout`, environ 100 ms de CPU par touche mesurés sous Xvfb, contre 24 ms pour une note courte). La coloration n'y est pour rien : réglage `syntax_highlighting` (Réglages > Éditeur) pour la couper, et au-delà de 100 000 caractères la coloration du champ Compose est limitée à la zone visible.
+- Mesure fiable : taper lentement (`xdotool type --delay 150`) et lire le CPU du processus (`/proc/PID/stat`). Taper vite masque le coût (Compose regroupe les touches en une image).
+- Aperçu : l'analyse complète (`Txt2TagsParser`, 400 ms) n'est plus faite qu'en mode aperçu ; liens et table des matières sont allégés (TOC différée de 500 ms sur gros texte).
+- Option expérimentale `large_note_editor` (désactivée par défaut, Réglages > Éditeur, redémarrage requis) : au-delà de 100 000 caractères, `LargeTextEditor.kt` remplace le champ par un `JTextPane` dans un `SwingPanel` (mise en page paragraphe par paragraphe, environ 26-30 ms par touche). La valeur Compose reste la source de vérité ; coloration ligne par ligne (les blocs de code ne sont pris en compte qu'à l'ouverture), pas d'images dans l'éditeur.
+- Un composant Swing passe AU-DESSUS des menus et dialogues Compose : `main()` pose `compose.layers.type=WINDOW` quand l'option est active (vérifié sous Xvfb ; `compose.interop.blending` n'aide pas). Conséquences : menus/dialogues dans leurs propres fenêtres, focus clavier rendu à la zone Compose à l'ouverture de la recherche (`findSkiaLayer`), raccourcis réglables relayés par un `KeyListener` (`state.runShortcut`), Ctrl+Z/Y vers `EditorUndoStack`.
+- Non vérifié : sur écran réel (GPU, compositeur), fermeture d'un menu Compose par un clic dans l'éditeur Swing, coins noirs des menus sans compositeur.

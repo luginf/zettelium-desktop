@@ -92,4 +92,15 @@ class SyntaxHighlightingTest {
         val text = "=== Sous-titre ===\n= Titre principal =\n"
         assertEquals(1.5f, maxHeadingSizeProportion(text))
     }
+
+    @Test
+    fun `large note window keeps headings but limits markup to the window`() {
+        val text = "= Titre =\n**a**\n" + "x\n".repeat(50) + "**b**\n"
+        val c = androidx.compose.ui.graphics.Color.Red
+        val styled = buildHighlightedAnnotatedString(text, c, c, c, limitToWindow = true, window = 0..20)
+        val spans = styled.spanStyles
+        assertTrue(spans.any { it.start == 0 })
+        assertTrue(spans.any { it.start == text.indexOf("**a**") })
+        assertTrue(spans.none { it.start == text.indexOf("**b**") })
+    }
 }

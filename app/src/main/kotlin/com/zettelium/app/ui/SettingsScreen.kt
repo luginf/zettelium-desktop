@@ -499,6 +499,14 @@ private fun EditorSettings(state: ZetteliumAppState) {
                 decimals = 1,
                 onValueChange = { state.updateConfig { c -> c.copy(editorLineSpacing = it) } },
             )
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = config.syntaxHighlighting, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(syntaxHighlighting = checked) } })
+                Text(tr("settings.syntaxHighlighting"))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = config.largeNoteEditor, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(largeNoteEditor = checked) } })
+                Text(tr("settings.largeNoteEditor"))
+            }
 
             // --- Aperçu : rendu de la prévisualisation, indépendant de l'éditeur ---
             Spacer(Modifier.height(16.dp))

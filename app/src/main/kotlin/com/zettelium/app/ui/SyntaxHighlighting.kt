@@ -118,7 +118,17 @@ fun computeSyntaxSpans(text: String, markdown: Boolean = false): List<SyntaxSpan
     return spans
 }
 
-private fun headingSizeProportion(level: Int) = when (level) {
+private class SpanCache(val text: String, val markdown: Boolean, val spans: List<SyntaxSpan>)
+@Volatile private var spanCache: SpanCache? = null
+
+/** [computeSyntaxSpans] mémorisé sur le dernier texte : l'éditeur le demande deux fois par frappe
+ *  (coloration + hauteur de ligne), ce qui doublait le coût sur un gros fichier. */
+fun cachedSyntaxSpans(text: String, markdown: Boolean = false): List<SyntaxSpan> {
+    spanCache?.let { if (it.markdown == markdown && (it.text === text || it.text == text)) return it.spans }
+    return computeSyntaxSpans(text, markdown).also { spanCache = SpanCache(text, markdown, it) }
+}
+
+internal fun headingSizeProportion(level: Int) = when (level) {
     1 -> 1.5f
     2 -> 1.35f
     3 -> 1.2f
@@ -142,7 +152,7 @@ private fun headingSizeProportion(level: Int) = when (level) {
  * niveau 3, EXACTEMENT à l'envers de la hiérarchie voulue (bug rapporté par l'utilisateur).
  */
 fun maxHeadingSizeProportion(text: String, markdown: Boolean = false): Float =
-    computeSyntaxSpans(text, markdown)
+    cachedSyntaxSpans(text, markdown)
         .filter { it.kind == SyntaxSpanKind.HEADING }
         .maxOfOrNull { headingSizeProportion(it.level) }
         ?: 1f
@@ -155,12 +165,17 @@ fun buildHighlightedAnnotatedString(
     commentColor: Color,
     markupColor: Color,
     markdown: Boolean = false,
+    limitToWindow: Boolean = false,
+    window: IntRange? = null,
 ): AnnotatedString = buildAnnotatedString {
     append(text)
-    for (span in computeSyntaxSpans(text, markdown)) {
+    for (span in cachedSyntaxSpans(text, markdown)) {
         val start = span.start.coerceIn(0, text.length)
         val end = span.end.coerceIn(0, text.length)
         if (start >= end) continue
+        // Gros fichier : couleurs/marques seulement autour de la zone visible (les titres restent
+        // toujours dimensionnés, pour que le défilement ne décale pas le contenu).
+        if (limitToWindow && span.kind != SyntaxSpanKind.HEADING && (window == null || end < window.first || start > window.last)) continue
         val style = when (span.kind) {
             SyntaxSpanKind.HEADING -> SpanStyle(
                 color = headingColor,
@@ -184,7 +199,9 @@ class SyntaxHighlightTransformation(
     private val commentColor: Color,
     private val markupColor: Color,
     private val markdown: Boolean = false,
+    private val limitToWindow: Boolean = false,
+    private val window: IntRange? = null,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText =
-        TransformedText(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor, markdown), OffsetMapping.Identity)
+        TransformedText(buildHighlightedAnnotatedString(text.text, headingColor, commentColor, markupColor, markdown, limitToWindow, window), OffsetMapping.Identity)
 }

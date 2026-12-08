@@ -95,6 +95,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -213,6 +215,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     var pluginChoicePending by remember { mutableStateOf<Pair<PluginEntry, List<PluginChoice>>?>(null) }
     var imageRename by remember(screen.relativePath) { mutableStateOf<ImageRenameRequest?>(null) }
     var bigImage by remember(screen.relativePath) { mutableStateOf<File?>(null) }
+    var showImageManager by remember(screen.relativePath) { mutableStateOf(false) }
     var pluginDisplay by remember { mutableStateOf<PluginOutcome.Display?>(null) }
     var pluginNewNote by remember(screen.relativePath) { mutableStateOf<TextFieldValue?>(null) }
     var editorMessage by remember(screen.relativePath) { mutableStateOf<String?>(null) }
@@ -231,6 +234,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     var baselineMtime by remember(screen.relativePath) { mutableStateOf(0L) }
     var ignoredExternalMtime by remember(screen.relativePath) { mutableStateOf<Long?>(null) }
     var conflictSource by remember(screen.relativePath) { mutableStateOf<ExternalConflictSource?>(null) }
+    var externalReloadedNotice by remember(screen.relativePath) { mutableStateOf(false) }
     var pendingSaveCompletion by remember(screen.relativePath) { mutableStateOf<(() -> Unit)?>(null) }
 
     /** Texte à afficher pour le contenu disque [raw] : déchiffré si la note est chiffrée et
@@ -299,7 +303,11 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // Mémorise note + ligne du curseur (rouvertes au prochain lancement), avec un léger délai
     // pour ne pas écrire à chaque déplacement.
     val cursorLine = remember(textFieldValue.text, textFieldValue.selection.end) {
-        textFieldValue.text.take(textFieldValue.selection.end).count { it == '\n' }
+        val t = textFieldValue.text
+        val end = textFieldValue.selection.end.coerceIn(0, t.length)
+        var n = 0
+        for (i in 0 until end) if (t[i] == '\n') n++
+        n
     }
     LaunchedEffect(screen.relativePath, loaded, cursorLine) {
         if (!loaded) return@LaunchedEffect
@@ -322,7 +330,15 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             val diskMtime = if (file.exists()) file.lastModified() else 0L
             when (ExternalChangeDetector.evaluate(diskMtime, baselineMtime, ignoredExternalMtime, dirty)) {
                 ExternalChangeDetector.Action.SILENT_RELOAD -> {
-                    if (loadFromDisk()) baselineMtime = diskMtime else loaded = false
+                    val keep = textFieldValue.selection
+                    if (loadFromDisk()) {
+                        baselineMtime = diskMtime
+                        val len = textFieldValue.text.length
+                        textFieldValue = textFieldValue.copy(
+                            selection = TextRange(keep.start.coerceIn(0, len), keep.end.coerceIn(0, len)),
+                        )
+                        externalReloadedNotice = true
+                    } else loaded = false
                 }
                 ExternalChangeDetector.Action.CONFLICT -> conflictSource = ExternalConflictSource.BACKGROUND
                 ExternalChangeDetector.Action.NONE -> {}
@@ -809,7 +825,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
 
     val markdown = state.config.markupPreference == "markdown"
-    val blocks = remember(textFieldValue.text, markdown) { runCatching { Txt2TagsParser.parse(textFieldValue.text, keepBlankLines = true, markdown = markdown) }.getOrDefault(emptyList()) }
+    // Analyse complète (~400 ms pour 90 000 mots) : seulement pour l'aperçu, jamais à la frappe.
+    val blocks = remember(if (previewMode) textFieldValue.text else null, markdown, previewMode) {
+        if (!previewMode) emptyList() else runCatching { Txt2TagsParser.parse(textFieldValue.text, keepBlankLines = true, markdown = markdown) }.getOrDefault(emptyList())
+    }
     val checklistIndices = remember(blocks) { Txt2TagsChecklist.assignIndices(blocks) }
 
     fun toggleChecklistItem(index: Int) {
@@ -822,8 +841,18 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // correspondre l'index d'une entrée de TOC à l'index de son bloc `Heading` dans `blocks`
     // (même ordre garanti par construction : même détection, même document), pour faire
     // défiler l'aperçu jusqu'au bon bloc, même mécanisme qu'Android (`EditorScreen.kt`).
-    val tocEntries = remember(textFieldValue.text, markdown) { runCatching { Txt2TagsToc.build(textFieldValue.text, markdown) }.getOrDefault(emptyList()) }
-    val linkIds = remember(textFieldValue.text) { ZettelkastenLinks.findLinks(textFieldValue.text).map { it.zkId }.toSet() }
+    // Fixé à l'ouverture de la note : changer d'éditeur en cours de frappe ferait perdre le focus.
+    val largeEditor = remember(screen.relativePath, loaded) { loaded && config.largeNoteEditor && textFieldValue.text.length > LARGE_NOTE_CHARS }
+    // Gros texte : table des matières recalculée après une pause (et à l'ouverture du panneau), pas à chaque frappe.
+    var tocText by remember(screen.relativePath) { mutableStateOf(textFieldValue.text) }
+    LaunchedEffect(textFieldValue.text, largeEditor) {
+        if (largeEditor) { delay(500); tocText = textFieldValue.text }
+    }
+    LaunchedEffect(showToc) { if (showToc) tocText = textFieldValue.text }
+    val tocSource = if (largeEditor) tocText else textFieldValue.text
+    val tocEntries = remember(tocSource, markdown) { runCatching { Txt2TagsToc.build(tocSource, markdown) }.getOrDefault(emptyList()) }
+    // Les liens ne servent qu'aux titres affichés en aperçu.
+    val linkIds = remember(if (previewMode) textFieldValue.text else "") { ZettelkastenLinks.findLinks(textFieldValue.text.takeIf { previewMode } ?: "").map { it.zkId }.toSet() }
     var linkTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(linkIds, previewMode, config.previewLinkTitles, markdown) {
         if (!previewMode || !config.previewLinkTitles || linkIds.isEmpty()) {
@@ -916,14 +945,20 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val commentColor = hexColor(if (isDarkTheme) scheme.comment else scheme.commentAlt)
     val markupColor = hexColor(if (isDarkTheme) scheme.markup else scheme.markupAlt)
 
-    val transformation = remember(headingColor, commentColor, markupColor, markdown) {
-        SyntaxHighlightTransformation(headingColor, commentColor, markupColor, markdown)
+    // Gros fichier : relayer tout le texte avec des dizaines de milliers de styles coûte ~100 ms par
+    // frappe ; on ne colore que la zone visible (+ marge), recalculée au défilement.
+    val largeNote = textFieldValue.text.length > LARGE_NOTE_CHARS
+    var highlightWindow by remember(screen.relativePath) { mutableStateOf<IntRange?>(null) }
+    val highlightOn = config.syntaxHighlighting
+    val transformation: androidx.compose.ui.text.input.VisualTransformation = remember(headingColor, commentColor, markupColor, markdown, largeNote, highlightWindow, highlightOn) {
+        if (highlightOn) SyntaxHighlightTransformation(headingColor, commentColor, markupColor, markdown, largeNote, highlightWindow)
+        else androidx.compose.ui.text.input.VisualTransformation.None
     }
     // Voir doc de `maxHeadingSizeProportion` : sans ce plancher, une `lineHeight` calculée
     // seulement depuis `editorFontSize`/`editorLineSpacing` compresserait un titre de niveau 1
     // (le plus gros, `1.5em`) plus qu'un titre de niveau 3 — le bug de rendu rapporté
     // ("titres de niveau supérieur plus petits que les titres inférieurs").
-    val headingSizeMultiplier = remember(textFieldValue.text, markdown) { maxHeadingSizeProportion(textFieldValue.text, markdown) }
+    val headingSizeMultiplier = remember(textFieldValue.text, markdown, highlightOn, largeEditor) { if (highlightOn && !largeEditor) maxHeadingSizeProportion(textFieldValue.text, markdown) else 1f }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1050,6 +1085,14 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                 onClick = {
                                     showOverflowMenu = false
                                     showRenameDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.manageImages")) },
+                                leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showImageManager = true
                                 },
                             )
                             DropdownMenuItem(
@@ -1190,6 +1233,18 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 onDismiss = { bigImage = null },
             )
         }
+        if (showImageManager) {
+            ImageManagerDialog(
+                root = root, extensions = config.noteExtensions, allExtensions = config.allExtensions,
+                note = ImageManagerNote(screen.relativePath, noteFolder) { textFieldValue.text },
+                onNoteImageDeleted = { path ->
+                    val newText = Attachments.removeImageLines(textFieldValue.text, noteFolder, path)
+                    if (newText != textFieldValue.text) applyNewText(newText, textFieldValue.selection.start.coerceAtMost(newText.length))
+                },
+                onChanged = {},
+                onClose = { showImageManager = false },
+            )
+        }
         imageRename?.let { request ->
             ImageRenameDialog(
                 request = request,
@@ -1284,6 +1339,36 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     onLongPressZkLink = if (state.config.tabsEnabled) { zkId -> pendingLinkChoice = zkId } else null,
                     linkTitles = linkTitles,
                 )
+            } else if (largeEditor) {
+                val selectionColor = hexColor(if (isDarkTheme) scheme.selection else scheme.selectionAlt)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().background(backgroundColor)) {
+                    LargeTextEditor(
+                        value = textFieldValue,
+                        onValueChange = { updateContent(it) },
+                        style = LargeEditorStyle(
+                            textColor = textColor, backgroundColor = backgroundColor, headingColor = headingColor,
+                            commentColor = commentColor, markupColor = markupColor, selectionColor = selectionColor,
+                            fontName = config.editorFont, fontSize = config.editorFontSize,
+                            lineSpacing = config.editorLineSpacing,
+                            marginH = config.editorMarginHorizontal.toInt(), marginV = config.editorMarginVertical.toInt(),
+                            highlight = highlightOn, markdown = markdown,
+                        ),
+                        modifier = Modifier.fillMaxSize(),
+                        menuItems = { editorContextMenuItems() },
+                        onShortcut = { state.runShortcut(it) },
+                        onUndo = { undo() },
+                        onRedo = { redo() },
+                        onFocusChanged = { editorFocused = it },
+                        focusKey = if (!showSearch && pendingUnlock == null) screen.relativePath to showSearch else null,
+                        releaseFocus = showSearch,
+                        hidden = showLinkPicker || showBacklinks || showToc || showOverflowMenu || showRenameDialog ||
+                            showEncryptDialog || showDecryptConfirm || pendingUnlock != null || showBackupRestore ||
+                            showPluginRun || tagPickerTags != null || pluginChoicePending != null || imageRename != null ||
+                            bigImage != null || showImageManager || pluginDisplay != null || pluginNewNote != null ||
+                            pendingLeaveAction != null || pendingLinkChoice != null || conflictSource != null ||
+                            externalReloadedNotice,
+                    )
+                }
             } else {
                 val editorScroll = rememberScrollState(0)
                 val noScrollResponder = remember(editorScroll) {
@@ -1295,7 +1380,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 }
                 var editorLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 var editorWidthPx by remember { mutableStateOf(0) }
-                val editorImages = rememberEditorImages(config.editorImagePreview && !previewMode, textFieldValue.text, root, noteFolder, editorWidthPx)
+                val editorImages = rememberEditorImages(config.editorImagePreview && !previewMode && !largeEditor, textFieldValue.text, root, noteFolder, editorWidthPx)
                 var zoomedImage by remember { mutableStateOf<EditorImage?>(null) }
                 val density = LocalDensity.current
                 val shownTransformation = if (editorImages.isEmpty()) transformation else EditorImageTransformation(
@@ -1326,6 +1411,17 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     val current = editorScroll.value
                     if (bottom > current + viewportPx) editorScroll.scrollTo(bottom - viewportPx + padTopPx)
                     else if (top < current) editorScroll.scrollTo((top - padTopPx).coerceAtLeast(0))
+                }
+                LaunchedEffect(largeNote, viewportPx) {
+                    if (!largeNote) { highlightWindow = null; return@LaunchedEffect }
+                    snapshotFlow { editorScroll.value to editorLayout }.collect { (scroll, layout) ->
+                        if (layout == null || viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@collect
+                        val top = layout.getOffsetForPosition(Offset(0f, (scroll - padTopPx).coerceAtLeast(0).toFloat()))
+                        val bottom = layout.getOffsetForPosition(Offset(0f, (scroll - padTopPx + viewportPx).coerceAtLeast(0).toFloat()))
+                        val w = highlightWindow
+                        if (w != null && w.first <= top && w.last >= bottom) return@collect
+                        highlightWindow = (top - HIGHLIGHT_MARGIN_CHARS).coerceAtLeast(0)..(bottom + HIGHLIGHT_MARGIN_CHARS)
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -1605,6 +1701,15 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         )
     }
 
+    if (externalReloadedNotice) {
+        AlertDialog(
+            onDismissRequest = { externalReloadedNotice = false },
+            title = { Text(tr("editor.externalChangeTitle")) },
+            text = { Text(tr("editor.externalReloaded")) },
+            confirmButton = { TextButton(onClick = { externalReloadedNotice = false }) { Text(tr("common.ok")) } },
+        )
+    }
+
     conflictSource?.let {
         val diskMtimeNow = if (file.exists()) file.lastModified() else 0L
         AlertDialog(
@@ -1645,6 +1750,9 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
 /** Origine d'un conflit de modification externe détecté ([ExternalChangeDetector]) — pilote
  *  seulement si une complétion en attente doit être rappelée à "Écraser" (voir `save()`), pas
  *  le contenu du dialogue lui-même (identique dans les deux cas). */
+private const val LARGE_NOTE_CHARS = 100_000
+private const val HIGHLIGHT_MARGIN_CHARS = 15_000
+
 private enum class ExternalConflictSource { SAVE, BACKGROUND }
 
 /** `#RRGGBB` -> `Color` Compose, sans dépendre d'`android.graphics.Color`. */

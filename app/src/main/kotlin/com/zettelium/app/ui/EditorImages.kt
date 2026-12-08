@@ -102,6 +102,8 @@ class EditorImageTransformation(
 @Composable
 fun EditorImagesOverlay(images: List<EditorImage>, layout: TextLayoutResult?, textLength: Int, onOpen: (EditorImage) -> Unit) {
     if (layout == null || layout.layoutInput.text.length != textLength) return
+    // Le layout doit déjà porter l'espace réservé : juste après le chargement d'une image, il ne l'a pas encore.
+    if (layout.layoutInput.text.paragraphStyles.size != images.count { it.line.end < textLength }) return
     val density = LocalDensity.current
     val gapPx = with(density) { GAP.roundToPx() }
     for (image in images) {

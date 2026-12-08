@@ -165,6 +165,14 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
         onDispose { state.listKeyHandler = null }
     }
 
+    var showImageManager by remember { mutableStateOf(false) }
+    if (showImageManager) {
+        ImageManagerDialog(
+            root = File(repo.rootPath), extensions = state.config.noteExtensions, allExtensions = state.config.allExtensions,
+            note = null, onNoteImageDeleted = {}, onChanged = { refresh() }, onClose = { showImageManager = false },
+        )
+    }
+
     fun repairLinks() {
         isRepairingLinks = true
         statusMessage = tr("browser.optionsRepairing")
@@ -251,6 +259,11 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
                         leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
                         enabled = !isRepairingLinks,
                         onClick = { showOptionsMenu = false; repairLinks() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("browser.manageImages")) },
+                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; showImageManager = true },
                     )
                     // Le menu reste ouvert : la case montre le nouvel état.
                     DropdownMenuItem(

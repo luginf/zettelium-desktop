@@ -83,6 +83,10 @@ data class AppConfigState(
     val imageMaxKb: Int = 0,
     /** Image affichée sous sa ligne dans l'éditeur (hors aperçu). */
     val editorImagePreview: Boolean = false,
+    /** Coloration syntaxique de l'éditeur (désactivable : gros fichiers). */
+    val syntaxHighlighting: Boolean = true,
+    /** Éditeur Swing pour les très gros textes (le champ Compose remet tout le texte en page à chaque frappe). Expérimental ; exige `compose.layers.type=WINDOW`, posé au démarrage dans `main()`. */
+    val largeNoteEditor: Boolean = false,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
     val markupPreference: String = "txt2tags",
     /** Dernier dépôt affiché (navigateur ou note). */
@@ -185,6 +189,8 @@ object AppConfig {
             imageNaming = map["image_naming"]?.ifBlank { null } ?: "original",
             imageMaxKb = map["image_max_kb"]?.toIntOrNull() ?: 0,
             editorImagePreview = IniConfigStore.bool(map["editor_image_preview"]) ?: false,
+            syntaxHighlighting = IniConfigStore.bool(map["syntax_highlighting"]) ?: true,
+            largeNoteEditor = IniConfigStore.bool(map["large_note_editor"]) ?: false,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
@@ -261,6 +267,8 @@ object AppConfig {
             "image_naming" to state.imageNaming,
             "image_max_kb" to state.imageMaxKb.toString(),
             "editor_image_preview" to IniConfigStore.yesNo(state.editorImagePreview),
+            "syntax_highlighting" to IniConfigStore.yesNo(state.syntaxHighlighting),
+            "large_note_editor" to IniConfigStore.yesNo(state.largeNoteEditor),
             KEY_MARKUP to state.markupPreference,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to IniConfigStore.yesNo(state.searchAccentSensitive),
