@@ -1,5 +1,9 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.filled.Image
 import com.zettelium.app.data.storage.ImageFiles
 import com.zettelium.app.parser.Attachments
@@ -194,7 +198,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     var searchFocusRequest by remember { mutableStateOf(0) }
     var showLinkPicker by remember { mutableStateOf(false) }
     var showBacklinks by remember { mutableStateOf(false) }
+    var showGraph by remember { mutableStateOf(false) }
     var showToc by remember { mutableStateOf(false) }
+    // Incrémenté pour rendre le focus à l'éditeur après une action de la table des matières.
+    var editorFocusRequest by remember { mutableStateOf(0) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     // Sous-menu affiché dans le menu "⋮" : null (menu principal), "maintenance" ou "zettelkasten".
     var overflowPage by remember { mutableStateOf<String?>(null) }
@@ -904,6 +911,11 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val headingBlockIndices = remember(blocks) { blocks.withIndex().filter { it.value is Heading }.map { it.index } }
     val coroutineScope = rememberCoroutineScope()
 
+    // Épinglée : F11 et le bouton de la barre masquent ou réaffichent le panneau.
+    fun toggleToc() {
+        if (config.tocPinned) state.tocHidden = !state.tocHidden else showToc = true
+    }
+
     fun navigateToToc(index: Int) {
         showToc = false
         val entry = tocEntries.getOrNull(index) ?: return
@@ -913,6 +925,9 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         } else {
             val target = entry.charOffset.coerceIn(0, textFieldValue.text.length)
             textFieldValue = textFieldValue.copy(selection = TextRange(target))
+            // Le titre choisi en haut de la vue (l'éditeur des gros fichiers fait défiler lui-même).
+            if (!largeEditor) alignCursorTop = true
+            editorFocusRequest++
         }
     }
 
@@ -930,7 +945,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             ShortcutAction.INSERT_LINK -> if (previewMode) handled = false else showLinkPicker = true
             ShortcutAction.GO_TO_ID -> if (previewMode) handled = false else goToOwnId()
             ShortcutAction.PREVIEW -> state.updateConfig { it.copy(previewModeEnabled = !it.previewModeEnabled) }
-            ShortcutAction.TOC -> showToc = true
+            ShortcutAction.TOC -> toggleToc()
             ShortcutAction.BACKLINKS -> showBacklinks = true
             ShortcutAction.FAVORITE -> state.toggleFavorite(repo.id, screen.relativePath)
             ShortcutAction.RENAME -> showRenameDialog = true
@@ -1015,7 +1030,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             // mise en forme, sauvegardes horodatées) vit désormais dans le menu "⋮".
             PluginTimerChip(state, onInsert = { if (!previewMode) insertAtCursor(it) })
             if (loaded) {
-                TipIconButton(tr("editor.toc"), enabled = tocEntries.isNotEmpty(), onClick = { showToc = true }) {
+                TipIconButton(tr("editor.toc"), enabled = config.tocPinned || tocEntries.isNotEmpty(), onClick = { toggleToc() }) {
                     Icon(Icons.AutoMirrored.Filled.Toc, contentDescription = tr("editor.toc"))
                 }
                 TipIconButton(tr("editor.backlinks"), onClick = { showBacklinks = true }) {
@@ -1207,6 +1222,11 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                     }
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.graph")) },
+                                leadingIcon = { Icon(Icons.Filled.Hub, contentDescription = null) },
+                                onClick = { showOverflowMenu = false; showGraph = true },
+                            )
                             if (!previewMode) {
                                 SubMenuEntry(tr("settings.zettelkastenSection"), Icons.Filled.Numbers) { overflowPage = "zettelkasten" }
                                 DropdownMenuItem(
@@ -1334,216 +1354,235 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         if (state.indexingCount > 0 || (showBacklinks && backlinks == null)) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 4.dp))
 
         if (loaded) {
-            if (previewMode) {
-                PreviewContent(
-                    blocks = blocks,
-                    baseDir = file.parentFile ?: root,
-                    onOpenZkLink = { zkId ->
-                        withNoteById(zkId) { note ->
-                            requestLeave { state.replaceCurrentTab(repo.id, note.path) }
-                        }
-                    },
-                    theme = scheme.let {
-                        PreviewTheme(
-                            background = backgroundColor,
-                            text = textColor,
-                            heading = headingColor,
-                            link = markupColor,
-                            comment = commentColor,
-                            codeBackground = hexColor(if (isDarkTheme) it.selection else it.selectionAlt),
-                            tableBorder = commentColor,
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (previewMode) {
+                    // Le poids va sur une boîte : `PreviewContent` ne le transmettrait pas à la ligne.
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        PreviewContent(
+                            blocks = blocks,
+                            baseDir = file.parentFile ?: root,
+                            onOpenZkLink = { zkId ->
+                                withNoteById(zkId) { note ->
+                                    requestLeave { state.replaceCurrentTab(repo.id, note.path) }
+                                }
+                            },
+                            theme = scheme.let {
+                                PreviewTheme(
+                                    background = backgroundColor,
+                                    text = textColor,
+                                    heading = headingColor,
+                                    link = markupColor,
+                                    comment = commentColor,
+                                    codeBackground = hexColor(if (isDarkTheme) it.selection else it.selectionAlt),
+                                    tableBorder = commentColor,
+                                )
+                            },
+                            checklistIndices = checklistIndices,
+                            onToggleChecklistItem = { toggleChecklistItem(it) },
+                            modifier = Modifier.fillMaxSize(),
+                            style = PreviewStyle(
+                                fontFamilyName = config.previewFont,
+                                fontSizeSp = config.previewFontSize,
+                                headingScale = config.previewHeadingScale,
+                                lineSpacing = config.previewLineSpacing,
+                                marginHorizontalDp = config.previewMarginHorizontal,
+                                textIndentDp = config.previewTextIndent,
+                                headingSpacingDp = config.previewHeadingSpacing,
+                            ),
+                            listState = previewListState,
+                            onOpenTag = { tag -> requestLeave { state.screen = Screen.Search(repo.id, SearchMode.TAG, tag) } },
+                            onLongPressZkLink = if (state.config.tabsEnabled) { zkId -> pendingLinkChoice = zkId } else null,
+                            linkTitles = linkTitles,
                         )
-                    },
-                    checklistIndices = checklistIndices,
-                    onToggleChecklistItem = { toggleChecklistItem(it) },
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    style = PreviewStyle(
-                        fontFamilyName = config.previewFont,
-                        fontSizeSp = config.previewFontSize,
-                        headingScale = config.previewHeadingScale,
-                        lineSpacing = config.previewLineSpacing,
-                        marginHorizontalDp = config.previewMarginHorizontal,
-                        textIndentDp = config.previewTextIndent,
-                        headingSpacingDp = config.previewHeadingSpacing,
-                    ),
-                    listState = previewListState,
-                    onOpenTag = { tag -> requestLeave { state.screen = Screen.Search(repo.id, SearchMode.TAG, tag) } },
-                    onLongPressZkLink = if (state.config.tabsEnabled) { zkId -> pendingLinkChoice = zkId } else null,
-                    linkTitles = linkTitles,
-                )
-            } else if (largeEditor) {
-                val selectionColor = hexColor(if (isDarkTheme) scheme.selection else scheme.selectionAlt)
-                Box(modifier = Modifier.weight(1f).fillMaxWidth().background(backgroundColor)) {
-                    LargeTextEditor(
-                        value = textFieldValue,
-                        onValueChange = { updateContent(it) },
-                        style = LargeEditorStyle(
-                            textColor = textColor, backgroundColor = backgroundColor, headingColor = headingColor,
-                            commentColor = commentColor, markupColor = markupColor, selectionColor = selectionColor,
-                            fontName = config.editorFont, fontSize = config.editorFontSize,
-                            lineSpacing = config.editorLineSpacing,
-                            marginH = config.editorMarginHorizontal.toInt(), marginV = config.editorMarginVertical.toInt(),
-                            highlight = highlightOn, markdown = markdown,
-                        ),
-                        modifier = Modifier.fillMaxSize(),
-                        menuItems = { editorContextMenuItems() },
-                        onShortcut = { state.runShortcut(it) },
-                        onUndo = { undo() },
-                        onRedo = { redo() },
-                        onFocusChanged = { editorFocused = it },
-                        focusKey = if (!showSearch && pendingUnlock == null) screen.relativePath to showSearch else null,
-                        releaseFocus = showSearch,
-                        hidden = showLinkPicker || showBacklinks || showToc || showOverflowMenu || showRenameDialog ||
-                            showEncryptDialog || showDecryptConfirm || pendingUnlock != null || showBackupRestore ||
-                            showPluginRun || tagPickerTags != null || pluginChoicePending != null || imageRename != null ||
-                            bigImage != null || showImageManager || pluginDisplay != null || pluginNewNote != null ||
-                            pendingLeaveAction != null || pendingLinkChoice != null || conflictSource != null ||
-                            externalReloadedNotice,
-                    )
-                }
-            } else {
-                val editorScroll = rememberScrollState(0)
-                val noScrollResponder = remember(editorScroll) {
-                    object : BringIntoViewResponder {
-                        override fun calculateRectForParent(localRect: Rect): Rect =
-                            Rect(0f, editorScroll.value.toFloat(), 1f, editorScroll.value + 1f)
-                        override suspend fun bringChildIntoView(localRect: () -> Rect?) {}
                     }
-                }
-                var editorLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                var editorWidthPx by remember { mutableStateOf(0) }
-                val editorImages = rememberEditorImages(config.editorImagePreview && !previewMode && !largeEditor, textFieldValue.text, root, noteFolder, editorWidthPx)
-                var zoomedImage by remember { mutableStateOf<EditorImage?>(null) }
-                val density = LocalDensity.current
-                val shownTransformation = if (editorImages.isEmpty()) transformation else EditorImageTransformation(
-                    transformation,
-                    editorImages.map { it.line to editorImageLineHeight(it, density) },
-                )
-                // Curseur actif dès l'ouverture, sauf si la barre de recherche attend la frappe.
-                val editorFocus = remember { FocusRequester() }
-                LaunchedEffect(screen.relativePath, pendingUnlock, showSearch) {
-                    if (!showSearch && pendingUnlock == null) editorFocus.requestFocus()
-                }
-                LaunchedEffect(textFieldValue.selection, editorFocused) {
-                    val sel = textFieldValue.selection
-                    if (!editorFocused || sel.collapsed || sel.max > textFieldValue.text.length) return@LaunchedEffect
-                    delay(150) // pas à chaque pas d'un glisser
-                    PrimarySelection.current.write(textFieldValue.text.substring(sel.min, sel.max))
-                }
-                var viewportPx by remember { mutableStateOf(0) }
-                val padTopPx = with(LocalDensity.current) { config.editorMarginVertical.dp.roundToPx() }
-                // Garde le curseur visible (le BasicTextField ne fait pas défiler le conteneur parent) :
-                // sans cela, taper en bas de la note laissait le texte sous la zone visible.
-                LaunchedEffect(textFieldValue.selection, textFieldValue.text, editorLayout, viewportPx) {
-                    val layout = editorLayout ?: return@LaunchedEffect
-                    if (viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@LaunchedEffect
-                    val rect = layout.getCursorRect(textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length))
-                    val top = rect.top.toInt() + padTopPx
-                    val bottom = rect.bottom.toInt() + padTopPx
-                    val current = editorScroll.value
-                    if (bottom > current + viewportPx) editorScroll.scrollTo(bottom - viewportPx + padTopPx)
-                    else if (top < current) editorScroll.scrollTo((top - padTopPx).coerceAtLeast(0))
-                }
-                // Retour de l'aperçu : la ligne du curseur en haut de la zone visible.
-                LaunchedEffect(alignCursorTop, editorLayout, viewportPx) {
-                    val layout = editorLayout ?: return@LaunchedEffect
-                    if (!alignCursorTop || viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@LaunchedEffect
-                    val rect = layout.getCursorRect(textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length))
-                    editorScroll.scrollTo(rect.top.toInt().coerceAtLeast(0))
-                    alignCursorTop = false
-                }
-                LaunchedEffect(largeNote, viewportPx) {
-                    if (!largeNote) { highlightWindow = null; return@LaunchedEffect }
-                    snapshotFlow { editorScroll.value to editorLayout }.collect { (scroll, layout) ->
-                        if (layout == null || viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@collect
-                        val top = layout.getOffsetForPosition(Offset(0f, (scroll - padTopPx).coerceAtLeast(0).toFloat()))
-                        val bottom = layout.getOffsetForPosition(Offset(0f, (scroll - padTopPx + viewportPx).coerceAtLeast(0).toFloat()))
-                        val w = highlightWindow
-                        if (w != null && w.first <= top && w.last >= bottom) return@collect
-                        highlightWindow = (top - HIGHLIGHT_MARGIN_CHARS).coerceAtLeast(0)..(bottom + HIGHLIGHT_MARGIN_CHARS)
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(backgroundColor)
-                        .onSizeChanged { viewportPx = it.height },
-                ) {
-                  Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(editorScroll)
-                        .padding(horizontal = config.editorMarginHorizontal.dp, vertical = config.editorMarginVertical.dp)
-                        // Le BasicTextField demande lui-même à rendre visible son curseur, avec un rectangle
-                        // périmé juste après un clic : le parent défilait alors vers le haut. On répond
-                        // "déjà visible" ; le défilement est géré par l'effet ci-dessus.
-                        .bringIntoViewResponder(noScrollResponder),
-                  ) {
-                    // Taille/interligne configurables (Réglages > Éditeur) — gap d'audit
-                    // round 4 comblé : la taille était figée à `bodyLarge.fontSize`, aucun
-                    // réglage de marge/interligne n'existait avant ce round (Android les a
-                    // depuis le round 10/23 : `IntStepperRow`/`FloatStepperRow`).
-                    ContextMenuDataProvider(items = { editorContextMenuItems() }) {
-                        BasicTextField(
+                } else if (largeEditor) {
+                    val selectionColor = hexColor(if (isDarkTheme) scheme.selection else scheme.selectionAlt)
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(backgroundColor)) {
+                        LargeTextEditor(
                             value = textFieldValue,
                             onValueChange = { updateContent(it) },
-                            visualTransformation = shownTransformation,
-                            textStyle = TextStyle(
-                                color = textColor,
-                                fontFamily = fontFamily,
-                                fontSize = config.editorFontSize.sp,
-                                lineHeight = (config.editorFontSize * maxOf(config.editorLineSpacing, headingSizeMultiplier)).sp,
+                            style = LargeEditorStyle(
+                                textColor = textColor, backgroundColor = backgroundColor, headingColor = headingColor,
+                                commentColor = commentColor, markupColor = markupColor, selectionColor = selectionColor,
+                                fontName = config.editorFont, fontSize = config.editorFontSize,
+                                lineSpacing = config.editorLineSpacing,
+                                marginH = config.editorMarginHorizontal.toInt(), marginV = config.editorMarginVertical.toInt(),
+                                highlight = highlightOn, markdown = markdown,
                             ),
-                            cursorBrush = SolidColor(textColor),
-                            onTextLayout = { editorLayout = it },
-                            modifier = Modifier.fillMaxWidth().focusRequester(editorFocus)
-                                .onSizeChanged { editorWidthPx = it.width }
-                                // Flèches haut/bas autour d'une image affichée : sinon bloquées par l'espace réservé.
-                                .onPreviewKeyEvent { event ->
-                                    val up = event.key == androidx.compose.ui.input.key.Key.DirectionUp
-                                    if (editorImages.isEmpty() || event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown ||
-                                        event.isShiftPressed || event.isCtrlPressed || event.isAltPressed ||
-                                        !(up || event.key == androidx.compose.ui.input.key.Key.DirectionDown) ||
-                                        !textFieldValue.selection.collapsed
-                                    ) return@onPreviewKeyEvent false
-                                    val target = Attachments.arrowNearImage(textFieldValue.text, editorImages.map { it.line }, textFieldValue.selection.start, up)
-                                        ?: return@onPreviewKeyEvent false
-                                    textFieldValue = textFieldValue.copy(selection = TextRange(target))
-                                    true
-                                }
-                                // Clic milieu : colle la sélection primaire à l'endroit cliqué.
-                                .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
-                                    if (event.button != PointerButton.Tertiary) return@onPointerEvent
-                                    val layout = editorLayout ?: return@onPointerEvent
-                                    val pasted = PrimarySelection.current.read()?.replace("\r\n", "\n")
-                                    if (pasted.isNullOrEmpty()) return@onPointerEvent
-                                    val change = event.changes.first()
-                                    change.consume()
-                                    val text = textFieldValue.text
-                                    val at = layout.getOffsetForPosition(change.position).coerceIn(0, text.length)
-                                    editorFocus.requestFocus()
-                                    applyNewText(text.substring(0, at) + pasted + text.substring(at), at + pasted.length)
-                                }
-                                .onFocusChanged { focus ->
-                                editorFocused = focus.isFocused
-                                val lost = collapsedFrom
-                                if (!focus.isFocused && lost != null && textFieldValue.selection.collapsed &&
-                                    textFieldValue.selection.start in lost.min..lost.max && lost.max <= textFieldValue.text.length
-                                ) {
-                                    textFieldValue = textFieldValue.copy(selection = lost)
-                                }
-                                collapsedFrom = null
-                            },
+                            modifier = Modifier.fillMaxSize(),
+                            menuItems = { editorContextMenuItems() },
+                            onShortcut = { state.runShortcut(it) },
+                            onUndo = { undo() },
+                            onRedo = { redo() },
+                            onFocusChanged = { editorFocused = it },
+                            focusKey = if (!showSearch && pendingUnlock == null) screen.relativePath to editorFocusRequest else null,
+                            releaseFocus = showSearch,
+                            hidden = showLinkPicker || showBacklinks || showToc || showOverflowMenu || showRenameDialog ||
+                                showEncryptDialog || showDecryptConfirm || pendingUnlock != null || showBackupRestore ||
+                                showPluginRun || tagPickerTags != null || pluginChoicePending != null || imageRename != null ||
+                                bigImage != null || showImageManager || pluginDisplay != null || pluginNewNote != null ||
+                                pendingLeaveAction != null || pendingLinkChoice != null || conflictSource != null ||
+                                externalReloadedNotice,
                         )
                     }
-                    EditorImagesOverlay(editorImages, editorLayout, textFieldValue.text.length) { zoomedImage = it }
-                  }
-                  ContentScrollbar(editorScroll)
-                  zoomedImage?.let { image ->
-                      val full = remember(image) { loadRepoImage(root, noteFolder, image.line.path) ?: image.bitmap }
-                      ZoomableImageDialog(full, Attachments.decode(image.line.path).substringAfterLast('/')) { zoomedImage = null }
-                  }
+                } else {
+                    val editorScroll = rememberScrollState(0)
+                    val noScrollResponder = remember(editorScroll) {
+                        object : BringIntoViewResponder {
+                            override fun calculateRectForParent(localRect: Rect): Rect =
+                                Rect(0f, editorScroll.value.toFloat(), 1f, editorScroll.value + 1f)
+                            override suspend fun bringChildIntoView(localRect: () -> Rect?) {}
+                        }
+                    }
+                    var editorLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    var editorWidthPx by remember { mutableStateOf(0) }
+                    val editorImages = rememberEditorImages(config.editorImagePreview && !previewMode && !largeEditor, textFieldValue.text, root, noteFolder, editorWidthPx)
+                    var zoomedImage by remember { mutableStateOf<EditorImage?>(null) }
+                    val density = LocalDensity.current
+                    val shownTransformation = if (editorImages.isEmpty()) transformation else EditorImageTransformation(
+                        transformation,
+                        editorImages.map { it.line to editorImageLineHeight(it, density) },
+                    )
+                    // Curseur actif dès l'ouverture, sauf si la barre de recherche attend la frappe.
+                    val editorFocus = remember { FocusRequester() }
+                    LaunchedEffect(screen.relativePath, pendingUnlock, showSearch, editorFocusRequest) {
+                        if (!showSearch && pendingUnlock == null) editorFocus.requestFocus()
+                    }
+                    LaunchedEffect(textFieldValue.selection, editorFocused) {
+                        val sel = textFieldValue.selection
+                        if (!editorFocused || sel.collapsed || sel.max > textFieldValue.text.length) return@LaunchedEffect
+                        delay(150) // pas à chaque pas d'un glisser
+                        PrimarySelection.current.write(textFieldValue.text.substring(sel.min, sel.max))
+                    }
+                    var viewportPx by remember { mutableStateOf(0) }
+                    val padTopPx = with(LocalDensity.current) { config.editorMarginVertical.dp.roundToPx() }
+                    // Garde le curseur visible (le BasicTextField ne fait pas défiler le conteneur parent) :
+                    // sans cela, taper en bas de la note laissait le texte sous la zone visible.
+                    LaunchedEffect(textFieldValue.selection, textFieldValue.text, editorLayout, viewportPx) {
+                        val layout = editorLayout ?: return@LaunchedEffect
+                        if (viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@LaunchedEffect
+                        val rect = layout.getCursorRect(textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length))
+                        val top = rect.top.toInt() + padTopPx
+                        val bottom = rect.bottom.toInt() + padTopPx
+                        val current = editorScroll.value
+                        if (bottom > current + viewportPx) editorScroll.scrollTo(bottom - viewportPx + padTopPx)
+                        else if (top < current) editorScroll.scrollTo((top - padTopPx).coerceAtLeast(0))
+                    }
+                    // Retour de l'aperçu : la ligne du curseur en haut de la zone visible.
+                    LaunchedEffect(alignCursorTop, editorLayout, viewportPx) {
+                        val layout = editorLayout ?: return@LaunchedEffect
+                        if (!alignCursorTop || viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@LaunchedEffect
+                        val rect = layout.getCursorRect(textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length))
+                        editorScroll.scrollTo(rect.top.toInt().coerceAtLeast(0))
+                        alignCursorTop = false
+                    }
+                    LaunchedEffect(largeNote, viewportPx) {
+                        if (!largeNote) { highlightWindow = null; return@LaunchedEffect }
+                        snapshotFlow { editorScroll.value to editorLayout }.collect { (scroll, layout) ->
+                            if (layout == null || viewportPx == 0 || layout.layoutInput.text.length != textFieldValue.text.length) return@collect
+                            val top = layout.getOffsetForPosition(Offset(0f, (scroll - padTopPx).coerceAtLeast(0).toFloat()))
+                            val bottom = layout.getOffsetForPosition(Offset(0f, (scroll - padTopPx + viewportPx).coerceAtLeast(0).toFloat()))
+                            val w = highlightWindow
+                            if (w != null && w.first <= top && w.last >= bottom) return@collect
+                            highlightWindow = (top - HIGHLIGHT_MARGIN_CHARS).coerceAtLeast(0)..(bottom + HIGHLIGHT_MARGIN_CHARS)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(backgroundColor)
+                            .onSizeChanged { viewportPx = it.height },
+                    ) {
+                      Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(editorScroll)
+                            .padding(horizontal = config.editorMarginHorizontal.dp, vertical = config.editorMarginVertical.dp)
+                            // Le BasicTextField demande lui-même à rendre visible son curseur, avec un rectangle
+                            // périmé juste après un clic : le parent défilait alors vers le haut. On répond
+                            // "déjà visible" ; le défilement est géré par l'effet ci-dessus.
+                            .bringIntoViewResponder(noScrollResponder),
+                      ) {
+                        // Taille/interligne configurables (Réglages > Éditeur) — gap d'audit
+                        // round 4 comblé : la taille était figée à `bodyLarge.fontSize`, aucun
+                        // réglage de marge/interligne n'existait avant ce round (Android les a
+                        // depuis le round 10/23 : `IntStepperRow`/`FloatStepperRow`).
+                        ContextMenuDataProvider(items = { editorContextMenuItems() }) {
+                            BasicTextField(
+                                value = textFieldValue,
+                                onValueChange = { updateContent(it) },
+                                visualTransformation = shownTransformation,
+                                textStyle = TextStyle(
+                                    color = textColor,
+                                    fontFamily = fontFamily,
+                                    fontSize = config.editorFontSize.sp,
+                                    lineHeight = (config.editorFontSize * maxOf(config.editorLineSpacing, headingSizeMultiplier)).sp,
+                                ),
+                                cursorBrush = SolidColor(textColor),
+                                onTextLayout = { editorLayout = it },
+                                modifier = Modifier.fillMaxWidth().focusRequester(editorFocus)
+                                    .onSizeChanged { editorWidthPx = it.width }
+                                    // Flèches haut/bas autour d'une image affichée : sinon bloquées par l'espace réservé.
+                                    .onPreviewKeyEvent { event ->
+                                        val up = event.key == androidx.compose.ui.input.key.Key.DirectionUp
+                                        if (editorImages.isEmpty() || event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown ||
+                                            event.isShiftPressed || event.isCtrlPressed || event.isAltPressed ||
+                                            !(up || event.key == androidx.compose.ui.input.key.Key.DirectionDown) ||
+                                            !textFieldValue.selection.collapsed
+                                        ) return@onPreviewKeyEvent false
+                                        val target = Attachments.arrowNearImage(textFieldValue.text, editorImages.map { it.line }, textFieldValue.selection.start, up)
+                                            ?: return@onPreviewKeyEvent false
+                                        textFieldValue = textFieldValue.copy(selection = TextRange(target))
+                                        true
+                                    }
+                                    // Clic milieu : colle la sélection primaire à l'endroit cliqué.
+                                    .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
+                                        if (event.button != PointerButton.Tertiary) return@onPointerEvent
+                                        val layout = editorLayout ?: return@onPointerEvent
+                                        val pasted = PrimarySelection.current.read()?.replace("\r\n", "\n")
+                                        if (pasted.isNullOrEmpty()) return@onPointerEvent
+                                        val change = event.changes.first()
+                                        change.consume()
+                                        val text = textFieldValue.text
+                                        val at = layout.getOffsetForPosition(change.position).coerceIn(0, text.length)
+                                        editorFocus.requestFocus()
+                                        applyNewText(text.substring(0, at) + pasted + text.substring(at), at + pasted.length)
+                                    }
+                                    .onFocusChanged { focus ->
+                                    editorFocused = focus.isFocused
+                                    val lost = collapsedFrom
+                                    if (!focus.isFocused && lost != null && textFieldValue.selection.collapsed &&
+                                        textFieldValue.selection.start in lost.min..lost.max && lost.max <= textFieldValue.text.length
+                                    ) {
+                                        textFieldValue = textFieldValue.copy(selection = lost)
+                                    }
+                                    collapsedFrom = null
+                                },
+                            )
+                        }
+                        EditorImagesOverlay(editorImages, editorLayout, textFieldValue.text.length) { zoomedImage = it }
+                      }
+                      ContentScrollbar(editorScroll)
+                      zoomedImage?.let { image ->
+                          val full = remember(image) { loadRepoImage(root, noteFolder, image.line.path) ?: image.bitmap }
+                          ZoomableImageDialog(full, Attachments.decode(image.line.path).substringAfterLast('/')) { zoomedImage = null }
+                      }
+                    }
+                }
+                if (config.tocPinned && !state.tocHidden) {
+                    PinnedTocPanel(
+                        entries = tocEntries,
+                        current = {
+                            if (previewMode) headingBlockIndices.indexOfLast { it <= previewListState.firstVisibleItemIndex }
+                            else tocEntries.indexOfLast { it.charOffset <= textFieldValue.selection.start }
+                        },
+                        onSelect = { navigateToToc(it) },
+                        onUnpin = {
+                            state.updateConfig { it.copy(tocPinned = false) }
+                            editorFocusRequest++
+                        },
+                    )
                 }
             }
 
@@ -1617,11 +1656,30 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         )
     }
 
+    if (showGraph) {
+        GraphDialog(
+            state = state,
+            repo = repo,
+            centerPath = screen.relativePath,
+            onOpenNote = { path ->
+                showGraph = false
+                requestLeave { state.replaceCurrentTab(repo.id, path) }
+            },
+            onDismiss = { showGraph = false },
+        )
+    }
+
     if (showToc) {
         TocPanel(
             entries = tocEntries,
             onSelect = { navigateToToc(it) },
             onDismiss = { showToc = false },
+            onPin = {
+                showToc = false
+                state.tocHidden = false
+                state.updateConfig { it.copy(tocPinned = true) }
+                editorFocusRequest++
+            },
         )
     }
 
@@ -1846,8 +1904,13 @@ private fun LinkPickerDialog(entries: List<Note>, onPick: (Note) -> Unit, onDism
         val q = filter.lowercase()
         if (q.isBlank()) entries else entries.filter { it.fileName.lowercase().contains(q) || (it.zkId?.contains(q) == true) }
     }
+    val navigation = remember(filtered) { ListNavigation() }
+    val listState = rememberLazyListState()
+    KeepSelectionVisible(navigation, listState)
+    val fieldFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { fieldFocus.requestFocus() }
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp)) {
+        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp).dialogListKeys(navigation, filtered.size, requestFocus = false) { onPick(filtered[it]) }) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(tr("editor.linkPickerTitle"), style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
@@ -1855,16 +1918,18 @@ private fun LinkPickerDialog(entries: List<Note>, onPick: (Note) -> Unit, onDism
                     onValueChange = { filter = it },
                     label = { Text(tr("editor.linkPickerFilter")) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(fieldFocus),
                 )
                 if (filtered.isEmpty()) {
                     Text(tr("editor.linkPickerEmpty"), modifier = Modifier.padding(top = 12.dp))
                 } else {
-                    ScrollList(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        items(filtered, key = { it.repositoryId + "/" + it.path }) { note ->
+                    // `fill = false` : le bouton Annuler reste visible sous une longue liste.
+                    ScrollList(Modifier.weight(1f, fill = false).fillMaxWidth().padding(top = 8.dp), listState) {
+                        itemsIndexed(filtered, key = { _, n -> n.repositoryId + "/" + n.path }) { index, note ->
                             ListItem(
                                 headlineContent = { Text(note.fileName) },
                                 supportingContent = { note.zkId?.let { Text(it) } },
+                                colors = rowColors(index == navigation.selected),
                                 modifier = Modifier.clickable { onPick(note) },
                             )
                         }

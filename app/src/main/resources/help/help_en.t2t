@@ -84,6 +84,6 @@ The bin removes a plugin (the file is deleted). In the online list, "Update" rep
 - Next tab: {{next_tab}}
 - Previous tab: {{previous_tab}}
 - Preview: {{preview}}
-- Table of contents: {{toc}}
+- Table of contents: {{toc}} (the pin keeps it on the right of the note; {{toc}} then hides or shows the panel)
 
 Change them in Settings, "Keyboard shortcuts".

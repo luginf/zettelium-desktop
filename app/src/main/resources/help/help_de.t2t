@@ -84,6 +84,6 @@ Der Papierkorb entfernt ein Plugin (die Datei wird gelöscht). In der Online-Lis
 - Nächster Tab: {{next_tab}}
 - Vorheriger Tab: {{previous_tab}}
 - Vorschau: {{preview}}
-- Inhaltsverzeichnis: {{toc}}
+- Inhaltsverzeichnis: {{toc}} (die Nadel heftet es rechts neben die Notiz; {{toc}} blendet das Panel dann aus oder ein)
 
 Ändern unter Einstellungen, "Tastenkürzel".

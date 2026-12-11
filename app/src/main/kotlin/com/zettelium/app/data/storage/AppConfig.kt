@@ -59,6 +59,8 @@ data class AppConfigState(
      *  change de page ou de note, il faut la décocher explicitement"). Avant ce round, c'était
      *  un `remember(screen.relativePath)` local à `EditorScreen`, réinitialisé à chaque note. */
     val previewModeEnabled: Boolean = false,
+    /** Table des matières épinglée en panneau à droite de la note (comme writhdeck). */
+    val tocPinned: Boolean = false,
     /** Dépôt dont `plugins/` est proposé en plus de celui du dépôt courant (menu "Greffons",
      *  `EditorScreen`) — évite de dupliquer un greffon dans chaque dépôt. `null` = aucun. */
     val globalPluginsRepositoryId: String? = null,
@@ -140,6 +142,7 @@ object AppConfig {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_FAVORITES = "favorites"
     private const val KEY_PREVIEW_MODE = "preview_mode_enabled"
+    private const val KEY_TOC_PINNED = "toc_pinned"
     private const val KEY_GLOBAL_PLUGINS_REPO_ID = "global_plugins_repository_id"
     private const val KEY_LAST_OPENED_REPO = "last_opened_repository_id"
     private const val KEY_LAST_OPENED_PATH = "last_opened_path"
@@ -217,6 +220,7 @@ object AppConfig {
             themeMode = map[KEY_THEME_MODE]?.ifBlank { null } ?: AppConfigState().themeMode,
             favorites = map[KEY_FAVORITES]?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
             previewModeEnabled = IniConfigStore.bool(map[KEY_PREVIEW_MODE]) ?: false,
+            tocPinned = IniConfigStore.bool(map[KEY_TOC_PINNED]) ?: false,
             globalPluginsRepositoryId = map[KEY_GLOBAL_PLUGINS_REPO_ID]?.ifBlank { null },
             disabledPlugins = map[KEY_DISABLED_PLUGINS]?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
             pluginOrder = map[KEY_PLUGIN_ORDER]?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
@@ -263,6 +267,7 @@ object AppConfig {
             KEY_THEME_MODE to state.themeMode,
             KEY_FAVORITES to state.favorites.joinToString("\n"),
             KEY_PREVIEW_MODE to IniConfigStore.yesNo(state.previewModeEnabled),
+            KEY_TOC_PINNED to IniConfigStore.yesNo(state.tocPinned),
             KEY_GLOBAL_PLUGINS_REPO_ID to state.globalPluginsRepositoryId.orEmpty(),
             KEY_DISABLED_PLUGINS to state.disabledPlugins.joinToString("\n"),
             KEY_PLUGIN_ORDER to state.pluginOrder.joinToString("\n"),

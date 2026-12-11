@@ -84,6 +84,6 @@ La corbeille retire un greffon (le fichier est effacé). Dans la liste en ligne,
 - Onglet suivant : {{next_tab}}
 - Onglet précédent : {{previous_tab}}
 - Aperçu : {{preview}}
-- Table des matières : {{toc}}
+- Table des matières : {{toc}} (l'épingle la fixe à droite de la note ; {{toc}} masque alors le panneau ou le réaffiche)
 
 Ils se modifient dans Réglages, "Raccourcis clavier".

@@ -84,6 +84,6 @@ La papelera quita un complemento (se borra el archivo). En la lista en línea, "
 - Pestaña siguiente: {{next_tab}}
 - Pestaña anterior: {{previous_tab}}
 - Vista previa: {{preview}}
-- Tabla de contenido: {{toc}}
+- Tabla de contenido: {{toc}} (la chincheta la fija a la derecha de la nota; {{toc}} oculta o muestra entonces el panel)
 
 Se cambian en Ajustes, "Atajos de teclado".

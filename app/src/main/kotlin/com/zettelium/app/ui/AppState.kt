@@ -80,6 +80,8 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         private set
 
     var screen: Screen by mutableStateOf(Screen.RepositoryList)
+    /** Panneau de table des matières épinglé, masqué avec F11 (non persisté). */
+    var tocHidden by mutableStateOf(false)
 
     /** Écran réaffiché par "retour" dans les Réglages (l'éditeur quand ils sont ouverts depuis
      *  son menu "⋮", sinon la liste des dépôts). */

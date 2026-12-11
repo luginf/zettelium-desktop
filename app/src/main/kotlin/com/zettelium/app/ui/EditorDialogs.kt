@@ -11,6 +11,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +37,10 @@ import com.zettelium.app.i18n.tr
 internal fun NotePasswordDialog(error: Boolean, busy: Boolean, onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var hidePassword by remember { mutableStateOf(true) }
+    val autoFocus = autoFocus(retry = error)
+    fun submit() {
+        if (password.isNotEmpty() && !busy) onSubmit(password)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("editor.encryptedPasswordTitle")) },
@@ -43,13 +57,13 @@ internal fun NotePasswordDialog(error: Boolean, busy: Boolean, onSubmit: (String
                     supportingText = if (error) {
                         { Text(tr("editor.encryptedPasswordError")) }
                     } else null,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).then(autoFocus).onEnter { submit() },
                 )
                 HidePasswordToggle(hidePassword) { hidePassword = it }
             }
         },
         confirmButton = {
-            TextButton(enabled = password.isNotEmpty() && !busy, onClick = { onSubmit(password) }) {
+            TextButton(enabled = password.isNotEmpty() && !busy, onClick = { submit() }) {
                 Text(tr("editor.encryptedUnlock"))
             }
         },
@@ -64,6 +78,10 @@ internal fun EncryptNoteDialog(onConfirm: (String) -> Unit, onDismiss: () -> Uni
     var confirmPassword by remember { mutableStateOf("") }
     var hidePassword by remember { mutableStateOf(true) }
     val mismatch = confirmPassword.isNotEmpty() && password != confirmPassword
+    val autoFocus = autoFocus()
+    fun confirm() {
+        if (password.isNotEmpty() && password == confirmPassword) onConfirm(password)
+    }
     val transformation = if (hidePassword) PasswordVisualTransformation() else VisualTransformation.None
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -77,7 +95,7 @@ internal fun EncryptNoteDialog(onConfirm: (String) -> Unit, onDismiss: () -> Uni
                     singleLine = true,
                     label = { Text(tr("editor.passwordLabel")) },
                     visualTransformation = transformation,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).then(autoFocus).onEnter { confirm() },
                 )
                 OutlinedTextField(
                     value = confirmPassword,
@@ -89,13 +107,13 @@ internal fun EncryptNoteDialog(onConfirm: (String) -> Unit, onDismiss: () -> Uni
                     supportingText = if (mismatch) {
                         { Text(tr("editor.passwordMismatch")) }
                     } else null,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onEnter { confirm() },
                 )
                 HidePasswordToggle(hidePassword) { hidePassword = it }
             }
         },
         confirmButton = {
-            TextButton(enabled = password.isNotEmpty() && password == confirmPassword, onClick = { onConfirm(password) }) {
+            TextButton(enabled = password.isNotEmpty() && password == confirmPassword, onClick = { confirm() }) {
                 Text(tr("editor.encryptNoteConfirm"))
             }
         },
@@ -143,4 +161,25 @@ private fun HidePasswordToggle(hidden: Boolean, onChange: (Boolean) -> Unit) {
         Checkbox(checked = hidden, onCheckedChange = onChange)
         Text(tr("editor.passwordHideToggle"))
     }
+}
+
+/** Focus du champ à l'ouverture, redemandé quand [retry] change : la fenêtre du dialogue n'est pas toujours prête. */
+@Composable
+private fun autoFocus(retry: Boolean = false): Modifier {
+    val requester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(retry) {
+        var tries = 0
+        do {
+            runCatching { requester.requestFocus() }
+            delay(50)
+        } while (!focused && ++tries < 40)
+    }
+    return Modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused }
+}
+
+private fun Modifier.onEnter(action: () -> Unit): Modifier = onPreviewKeyEvent {
+    val enter = it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)
+    if (enter) action()
+    enter
 }

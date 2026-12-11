@@ -1355,3 +1355,14 @@ Réglage `tabs_enabled` : sans onglets, ni barre ni "nouvel onglet", `ensureTab`
 - Tabulations : `showTabs`/`TabsOnlyTransformation` (`SyntaxHighlighting.kt`) les affichent en `→` (même longueur, `OffsetMapping.Identity` reste valide) ; éditeur Swing non concerné (pas de carré).
 - Retour aperçu vers édition : `PreviewSourceMap.sourceOffsetOfBlock` retrouve la ligne source du premier bloc visible (recherche du début de son texte, les blocs n'ont pas de position) ; le curseur y va et la vue s'aligne dessus.
 - Non vérifié sur le poste d'Alan : tout ce qui précède (testé sous Xvfb seulement).
+
+## Graphe local des liens (2026-12-08)
+
+Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `com.zettelium.app.graph`, + `NoteGraphTest`, 10 tests) et de `ui/GraphScreen.kt` -> `ui/GraphDialog.kt` (dialogue Compose : `Canvas` avec glisser = deplacer, molette = zoom, clic = ouvrir, double-clic/appui long = recentrer ; vue arbre ; profondeur 1-3 ; cadrage initial automatique). Entree "Graphe des liens" dans le menu ⋮ de l'editeur (visible aussi en apercu), chaines `graph.*` + `editor.graph` dans les 4 `Messages_*.properties`. Les liens sont lus dans le contenu des notes (l'index desktop n'a pas de table de liens), hors thread UI. Compile et tests OK (`:app:compileKotlin`, `:app:test`) ; rendu graphique NON verifie (limite habituelle de ce projet).
+
+## TOC épinglée, clavier (2026-12-10)
+
+- Épingle dans la fenêtre de la table des matières : `toc_pinned` (config.ini), `PinnedTocPanel` à droite de la note (comme writhdeck). F11 / bouton TOC masquent ou réaffichent le panneau (`ZetteliumAppState.tocHidden`, non persisté). Rien n'y prend le focus ; surtout pas de `dialogListKeys` (il détourne les touches de toute la fenêtre). Pas de navigation clavier dans le panneau.
+- `PreviewContent` ne transmet pas `Modifier.weight` à sa racine : poser le poids sur une boîte.
+- Sélecteur de lien : flèches + Entrée. Mot de passe (ouverture et chiffrement) : champ actif, Entrée valide.
+- Vérifié sous Xvfb : épingle, clic, désépinglage, aperçu, gros fichier, lien au clavier, déverrouillage. Pas essayé : dialogue "Chiffrer la note".
