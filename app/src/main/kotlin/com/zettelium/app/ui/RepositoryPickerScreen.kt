@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -71,6 +72,9 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
     var removeTarget by remember { mutableStateOf<Repository?>(null) }
     val repositories = state.config.repositories.sortedBy { it.order }
     val navigation = remember { ListNavigation() }
+    LaunchedEffect(state.config.repositories.map { it.id }) {
+        state.config.repositories.forEach { state.refreshFolderCounts(it) }
+    }
     DisposableEffect(Unit) {
         state.listKeyHandler = { event ->
             val shown = state.config.repositories.sortedBy { it.order }
@@ -142,6 +146,12 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(repo.displayName, style = MaterialTheme.typography.bodyLarge)
                             Text(repo.rootPath, style = MaterialTheme.typography.bodySmall)
+                        }
+                        state.folderCount(repo.id, "")?.let { n ->
+                            Tip(tr("browser.folderCountTooltip", n)) {
+                                Text(n.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.width(8.dp))
                         }
                         IconButton(onClick = {
                             renameTarget = repo

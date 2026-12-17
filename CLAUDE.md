@@ -1366,3 +1366,8 @@ Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `co
 - `PreviewContent` ne transmet pas `Modifier.weight` à sa racine : poser le poids sur une boîte.
 - Sélecteur de lien : flèches + Entrée. Mot de passe (ouverture et chiffrement) : champ actif, Entrée valide.
 - Vérifié sous Xvfb : épingle, clic, désépinglage, aperçu, gros fichier, lien au clavier, déverrouillage. Pas essayé : dialogue "Chiffrer la note".
+
+## Nombre de notes par dépôt / dossier (2026-12-17)
+
+- `FileRepositoryAccess.countNotes` : parcours des noms seulement (jamais le contenu), total récursif par dossier, images et `backups/` exclus. `ZetteliumAppState.folderCounts` / `refreshFolderCounts` (hors thread d'interface), rafraîchi à l'ouverture de l'accueil et du navigateur.
+- Affiché à droite de chaque dépôt et de chaque dossier, info-bulle `browser.folderCountTooltip`. Test : `FileRepositoryAccessTest.countNotesIsRecursiveAndSkipsImagesAndBackups`. Rendu non vérifié visuellement.

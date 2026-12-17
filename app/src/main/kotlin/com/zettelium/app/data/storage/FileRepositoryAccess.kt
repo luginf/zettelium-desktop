@@ -81,6 +81,29 @@ object FileRepositoryAccess {
         return result
     }
 
+    /**
+     * Nombre de notes par dossier, sous-dossiers compris : clé = chemin relatif (`""` racine,
+     * `"a/b"`), valeur = total récursif. Noms seulement, aucun contenu lu ; images et
+     * `backups/` exclus (mêmes règles que l'indexation).
+     */
+    fun countNotes(root: File, extensions: List<String>, allExtensions: Boolean): Map<String, Int> {
+        val counts = HashMap<String, Int>()
+        fun walk(dir: File, rel: String): Int {
+            var n = 0
+            for (child in dir.listFiles() ?: return 0) {
+                if (child.isDirectory) {
+                    if (child.name !in RESERVED_DIR_NAMES) {
+                        n += walk(child, if (rel.isEmpty()) child.name else "$rel/${child.name}")
+                    }
+                } else if (isRecognizedNote(child.name, extensions, allExtensions)) n++
+            }
+            counts[rel] = n
+            return n
+        }
+        walk(root, "")
+        return counts
+    }
+
     fun readNote(file: File): String = file.readText(Charsets.UTF_8)
 
     /**

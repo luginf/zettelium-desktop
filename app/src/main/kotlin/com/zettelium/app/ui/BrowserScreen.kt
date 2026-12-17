@@ -128,6 +128,7 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
     LaunchedEffect(screen.relativeDir, repo.id) {
         refresh()
     }
+    LaunchedEffect(repo.id, children) { state.refreshFolderCounts(repo) }
 
     // Favoris en tête (dossiers d'abord, comme `listChildren`) ; tri stable.
     val shown = if (state.config.noteSortFavoritesFirst) {
@@ -338,6 +339,14 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                    if (child.isDirectory) {
+                        state.folderCount(repo.id, FileRepositoryAccess.relativePath(root, child.file))?.let { n ->
+                            Tip(tr("browser.folderCountTooltip", n)) {
+                                Text(n.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.width(8.dp))
                         }
                     }
                     if (!child.isDirectory && !Attachments.isImageName(child.file.name)) {

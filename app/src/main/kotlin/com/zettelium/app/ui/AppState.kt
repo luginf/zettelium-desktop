@@ -306,6 +306,19 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         }
     }
 
+    /** Nombre de notes par dépôt et dossier (sous-dossiers compris), clé = id du dépôt. */
+    var folderCounts by mutableStateOf<Map<String, Map<String, Int>>>(emptyMap())
+        private set
+
+    suspend fun refreshFolderCounts(repo: Repository) {
+        val counts = withContext(Dispatchers.IO) {
+            FileRepositoryAccess.countNotes(File(repo.rootPath), config.noteExtensions, config.allExtensions)
+        }
+        folderCounts = folderCounts + (repo.id to counts)
+    }
+
+    fun folderCount(repositoryId: String, path: String): Int? = folderCounts[repositoryId]?.get(path)
+
     /** Met à jour les réglages globaux (extensions, motif/format d'ID, tri, thème,
      *  police, langue — Phase 6) et persiste. Répercute la langue sur [Strings]
      *  immédiatement (recompose toute chaîne traduite affichée, voir `Strings.tr`). */

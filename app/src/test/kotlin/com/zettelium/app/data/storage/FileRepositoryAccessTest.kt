@@ -159,4 +159,21 @@ class FileRepositoryAccessTest {
         assertEquals("a.b03", FileRepositoryAccess.freeNoteName(dir, "a.b01", listOf("txt")))
         assertEquals("a.b", FileRepositoryAccess.baseName("a.b.txt"))
     }
+
+    @Test
+    fun countNotesIsRecursiveAndSkipsImagesAndBackups() {
+        val root = Files.createTempDirectory("count").toFile()
+        java.io.File(root, "a/b").mkdirs()
+        java.io.File(root, "backups").mkdirs()
+        java.io.File(root, "c").mkdirs()
+        listOf("r.md", "a/a1.md", "a/b/b1.md", "a/b/b2.txt", "a/pic.png", "a/x.bin", "backups/old.md")
+            .forEach { java.io.File(root, it).writeText("") }
+        val counts = FileRepositoryAccess.countNotes(root, listOf("md", "txt"), false)
+        assertEquals(4, counts[""])
+        assertEquals(3, counts["a"])
+        assertEquals(2, counts["a/b"])
+        assertEquals(0, counts["c"])
+        assertEquals(null, counts["backups"])
+        root.deleteRecursively()
+    }
 }
