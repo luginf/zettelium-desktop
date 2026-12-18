@@ -26,6 +26,7 @@ object FileRepositoryAccess {
     fun isRecognizedNote(name: String, extensions: List<String>, allExtensions: Boolean): Boolean {
         // Une image n'est jamais une note, même avec « tous les fichiers ».
         if (Attachments.isImageName(name)) return false
+        if (name == RepoSettingsFile.NAME) return false
         if (allExtensions) return true
         val dot = name.lastIndexOf('.')
         if (dot < 0) return false

@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -286,13 +287,39 @@ private fun MainSettings(state: ZetteliumAppState) {
 
             Text(tr("settings.markupPreference"), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val markups = listOf("txt2tags" to "txt2tags", "markdown" to "Markdown")
+                val markups = listOf("txt2tags" to "txt2tags", "markdown" to "Markdown", "custom" to tr("settings.markupCustom"))
                 markups.forEachIndexed { index, (key, label) ->
                     SegmentedButton(
                         selected = config.markupPreference == key,
                         onClick = { state.updateConfig { it.copy(markupPreference = key) } },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = markups.size),
                     ) { Text(label) }
+                }
+            }
+
+            if (config.markupPreference == "custom") {
+                val custom = com.zettelium.app.parser.CustomSyntaxConfig.decode(config.customSyntax)
+                fun save(c: com.zettelium.app.parser.CustomSyntaxConfig) = state.updateConfig { it.copy(customSyntax = c.encode()) }
+                Text(tr("custom.hint"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                @Composable
+                fun field(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
+                    value = value, onValueChange = onChange, singleLine = true, label = { Text(label) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+                field(tr("custom.bold"), custom.bold) { save(custom.copy(bold = it.trim())) }
+                field(tr("custom.italic"), custom.italic) { save(custom.copy(italic = it.trim())) }
+                field(tr("custom.underline"), custom.underline) { save(custom.copy(underline = it.trim())) }
+                field(tr("custom.strike"), custom.strike) { save(custom.copy(strike = it.trim())) }
+                field(tr("custom.mono"), custom.mono) { save(custom.copy(mono = it.trim())) }
+                field(tr("custom.headingMarker"), custom.headingMarker) { save(custom.copy(headingMarker = it.trim())) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Switch(checked = custom.headingPrefix, onCheckedChange = { save(custom.copy(headingPrefix = it)) })
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("custom.headingPrefix"))
+                }
+                field(tr("custom.comment"), custom.comment) { save(custom.copy(comment = it.trim())) }
+                custom.validate()?.let {
+                    Text(tr(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
                 }
             }
 

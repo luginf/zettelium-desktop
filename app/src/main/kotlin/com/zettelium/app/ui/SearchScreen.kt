@@ -4,6 +4,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.clickable
+import com.zettelium.app.data.storage.FileRepositoryAccess
+import java.io.File
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -143,9 +152,23 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
         state.openNoteInTab(note.repositoryId, note.path, if (mode == SearchMode.CONTENT) query else null)
     }
 
+    // Nom sans résultat : Entrée crée la note à la racine du dépôt (Ctrl+Maj+O ouvre ou crée).
+    val createRepo = if (mode == SearchMode.NAME && query.isNotBlank() && results.isEmpty() && indexReady > 0) scopedRepositories.firstOrNull() else null
+    fun createFromQuery() {
+        val repo = createRepo ?: return
+        val file = File(File(repo.rootPath), FileRepositoryAccess.ensureExtension(query.trim(), state.config.noteExtensions))
+        if (!file.exists()) FileRepositoryAccess.writeNote(file, "")
+        state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(File(repo.rootPath), file))
+    }
+
     Column(
         modifier = Modifier.fillMaxSize()
-            .onPreviewKeyEvent { event -> navigation.handle(event, results.size) { open(results[it]) } }
+            .onPreviewKeyEvent { event ->
+                if (createRepo != null && event.type == KeyEventType.KeyDown && !event.isCtrlPressed && !event.isAltPressed &&
+                    !event.isShiftPressed && (event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) { createFromQuery(); true }
+                else navigation.handle(event, results.size) { open(results[it]) }
+            }
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -216,14 +239,19 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
         } else {
             val listState = rememberLazyListState()
             KeepSelectionVisible(navigation, listState)
-Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
+if (createRepo != null) {
+            Text(tr("search.createHint", query.trim()), modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.primary)
+        }
+        Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
 LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                 itemsIndexed(results, key = { _, it -> it.repositoryId + "/" + it.path }) { index, note ->
                     val repoName = if (scope == SearchScope.ALL_REPOSITORIES || screen.repositoryId == null) {
                         state.repositoryById(note.repositoryId)?.displayName
                     } else null
                     ListItem(
-                        headlineContent = { Text(note.fileName) },
+                        headlineContent = {
+                            Text(note.fileName, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = NoteAge.alphaFor(note.lastModified)))
+                        },
                         supportingContent = {
                             // Extrait de contenu autour de la correspondance en mode Contenu
                             // (jamais le titre, sans rapport avec l'endroit trouvé) ; titre si
@@ -241,6 +269,8 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                         },
                         colors = if (index == navigation.selected) {
                             ListItemDefaults.colors(containerColor = rowSelectionColor())
+                        } else if (NoteFavoritesStore.isFavorite(state.config.favorites, note.repositoryId, note.path)) {
+                            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                         } else ListItemDefaults.colors(),
                         modifier = Modifier.clickable { open(note) },
                     )

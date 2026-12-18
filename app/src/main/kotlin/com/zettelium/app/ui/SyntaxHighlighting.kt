@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.em
+import com.zettelium.app.parser.CustomSyntax
 import com.zettelium.app.parser.Txt2TagsRegexes
 import com.zettelium.app.parser.isCommentLine
 
@@ -53,6 +54,7 @@ private val MARKDOWN_MARKUP_REGEXES = listOf(
 
 /** Niveau du titre si la ligne est un titre txt2tags (`=`/`+`) ou markdown ATX, sinon `null`. */
 private fun headingLevel(line: String, markdown: Boolean): Int? {
+    CustomSyntax.active?.let { return it.heading.find(line)?.groupValues?.get(1)?.length }
     Txt2TagsRegexes.title.takeUnless { markdown }?.find(line)?.let { return it.groupValues[1].length }
     Txt2TagsRegexes.numtitle.takeUnless { markdown }?.find(line)?.let { return it.groupValues[1].length }
     Txt2TagsRegexes.markdownHeading.find(line)?.let { return it.groupValues[1].length }
@@ -101,7 +103,7 @@ fun computeSyntaxSpans(text: String, markdown: Boolean = false): List<SyntaxSpan
                     when {
                         isComment -> spans.add(SyntaxSpan(lineStart, lineEnd, SyntaxSpanKind.COMMENT))
                         level != null -> spans.add(SyntaxSpan(lineStart, lineEnd, SyntaxSpanKind.HEADING, level))
-                        else -> for (regex in if (markdown) MARKDOWN_MARKUP_REGEXES else MARKUP_REGEXES) {
+                        else -> for (regex in CustomSyntax.active?.markupRegexes ?: if (markdown) MARKDOWN_MARKUP_REGEXES else MARKUP_REGEXES) {
                             for (m in regex.findAll(line)) {
                                 val ms = lineStart + m.range.first
                                 val me = (lineStart + m.range.last + 1).coerceAtMost(text.length)
@@ -118,14 +120,14 @@ fun computeSyntaxSpans(text: String, markdown: Boolean = false): List<SyntaxSpan
     return spans
 }
 
-private class SpanCache(val text: String, val markdown: Boolean, val spans: List<SyntaxSpan>)
+private class SpanCache(val text: String, val markdown: Boolean, val custom: CustomSyntax.Compiled?, val spans: List<SyntaxSpan>)
 @Volatile private var spanCache: SpanCache? = null
 
 /** [computeSyntaxSpans] mémorisé sur le dernier texte : l'éditeur le demande deux fois par frappe
  *  (coloration + hauteur de ligne), ce qui doublait le coût sur un gros fichier. */
 fun cachedSyntaxSpans(text: String, markdown: Boolean = false): List<SyntaxSpan> {
-    spanCache?.let { if (it.markdown == markdown && (it.text === text || it.text == text)) return it.spans }
-    return computeSyntaxSpans(text, markdown).also { spanCache = SpanCache(text, markdown, it) }
+    spanCache?.let { if (it.markdown == markdown && it.custom === CustomSyntax.active && (it.text === text || it.text == text)) return it.spans }
+    return computeSyntaxSpans(text, markdown).also { spanCache = SpanCache(text, markdown, CustomSyntax.active, it) }
 }
 
 internal fun headingSizeProportion(level: Int) = when (level) {

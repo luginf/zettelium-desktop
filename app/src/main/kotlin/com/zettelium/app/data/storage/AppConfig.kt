@@ -98,6 +98,8 @@ data class AppConfigState(
     val editorToolbar: Boolean = false,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
     val markupPreference: String = "txt2tags",
+    /** Table du balisage `custom`, voir `CustomSyntaxConfig.encode`. */
+    val customSyntax: String = com.zettelium.app.parser.CustomSyntaxConfig().encode(),
     /** Dernier dépôt affiché (navigateur ou note). */
     val lastRepositoryId: String? = null,
     /** Onglets de notes ouverts, un par entrée `idDépôt\tchemin` (l'actif = la note ouverte à l'écran). */
@@ -151,6 +153,7 @@ object AppConfig {
     private const val KEY_STARTUP_MODE = "startup_mode"
     private const val KEY_TABS_ENABLED = "tabs_enabled"
     private const val KEY_MARKUP = "markup_preference"
+    private const val KEY_CUSTOM_SYNTAX = "custom_syntax"
     private const val KEY_LAST_REPO = "last_repository_id"
     private const val KEY_DISABLED_PLUGINS = "disabled_plugins"
     private const val KEY_PLUGIN_ORDER = "plugin_order"
@@ -206,6 +209,7 @@ object AppConfig {
             softwareRendering = IniConfigStore.bool(map["software_rendering"]) ?: false,
             editorToolbar = IniConfigStore.bool(map["editor_toolbar"]) ?: false,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
+            customSyntax = map[KEY_CUSTOM_SYNTAX]?.ifBlank { null } ?: com.zettelium.app.parser.CustomSyntaxConfig().encode(),
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
             noteSortOrder = map[KEY_SORT_ORDER]?.ifBlank { null } ?: "name",
             noteSortFavoritesFirst = IniConfigStore.bool(map[KEY_SORT_FAVORITES_FIRST]) ?: false,
@@ -290,6 +294,7 @@ object AppConfig {
             "software_rendering" to IniConfigStore.yesNo(state.softwareRendering),
             "editor_toolbar" to IniConfigStore.yesNo(state.editorToolbar),
             KEY_MARKUP to state.markupPreference,
+            KEY_CUSTOM_SYNTAX to state.customSyntax,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),
             KEY_SEARCH_ACCENT_SENSITIVE to IniConfigStore.yesNo(state.searchAccentSensitive),
             KEY_SHORTCUTS to state.shortcuts.entries.joinToString("\n") { it.key + "\t" + it.value },

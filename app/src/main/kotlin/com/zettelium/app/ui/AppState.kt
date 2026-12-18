@@ -11,6 +11,7 @@ import com.zettelium.app.data.storage.DurableConfigStore
 import com.zettelium.app.data.storage.FileRepositoryAccess
 import com.zettelium.app.data.storage.Indexer
 import com.zettelium.app.data.storage.NoteFavoritesStore
+import com.zettelium.app.data.storage.RepoSettingsFile
 import com.zettelium.app.i18n.Strings
 import java.io.File
 import java.util.UUID
@@ -188,7 +189,9 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
 
     init {
         Strings.setLanguage(config.appLanguage)
+        applyCustomSyntax()
         pruneTabs()
+        reloadAllFavorites()
         screen = initialScreen(
             config,
             isFile = { repo, path -> File(File(repo.rootPath), path).isFile },
@@ -325,8 +328,13 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     fun updateConfig(transform: (AppConfigState) -> AppConfigState) {
         config = transform(config)
         Strings.setLanguage(config.appLanguage)
+        applyCustomSyntax()
         persist()
     }
+
+    private fun applyCustomSyntax() = com.zettelium.app.parser.CustomSyntax.set(
+        if (config.markupPreference == "custom") com.zettelium.app.parser.CustomSyntaxConfig.decode(config.customSyntax) else null,
+    )
 
     fun addRepository(root: File) {
         val repo = Repository(
@@ -384,8 +392,42 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     }
 
     fun toggleFavorite(repositoryId: String, path: String) {
+        reloadFavorites(repositoryId)
         config = config.copy(favorites = NoteFavoritesStore.toggle(config.favorites, repositoryId, path))
         persist()
+        writeFavorites(repositoryId)
+    }
+
+    /** Favoris du dépôt d'après `zettelium.json` (source de vérité, partagée entre plateformes) ;
+     *  sans fichier ou sans clé, les favoris locaux du dépôt y sont écrits. */
+    fun reloadFavorites(repositoryId: String) {
+        val repo = config.repositories.firstOrNull { it.id == repositoryId } ?: return
+        val root = File(repo.rootPath)
+        if (!root.isDirectory) return
+        val prefix = "$repositoryId\t"
+        val fromFile = RepoSettingsFile.readFavorites(root)
+        if (fromFile == null) {
+            if (config.favorites.any { it.startsWith(prefix) }) writeFavorites(repositoryId)
+            return
+        }
+        val others = config.favorites.filterNot { it.startsWith(prefix) }.toSet()
+        val updated = others + fromFile.map { NoteFavoritesStore.key(repositoryId, it) }
+        if (updated != config.favorites) {
+            config = config.copy(favorites = updated)
+            AppConfig.save(config, configDir)
+        }
+    }
+
+    fun reloadAllFavorites() = config.repositories.forEach { reloadFavorites(it.id) }
+
+    private fun writeFavorites(repositoryId: String) {
+        val repo = config.repositories.firstOrNull { it.id == repositoryId } ?: return
+        val prefix = "$repositoryId\t"
+        val paths = config.favorites.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
+        val root = File(repo.rootPath)
+        if (root.isDirectory && !(paths.isEmpty() && !File(root, RepoSettingsFile.NAME).exists())) {
+            RepoSettingsFile.writeFavorites(root, paths)
+        }
     }
 
     /**
@@ -405,6 +447,7 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
             favorites = NoteFavoritesStore.rekey(config.favorites, repo.id, oldRelativePath, repo.id, newPath),
         )
         persist()
+        writeFavorites(repo.id)
     }
 
     fun onNoteDeleted(repo: Repository, relativePath: String) {
@@ -412,6 +455,7 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         saveTabs(openTabs - EditorTab(repo.id, relativePath))
         config = config.copy(favorites = config.favorites - NoteFavoritesStore.key(repo.id, relativePath))
         persist()
+        writeFavorites(repo.id)
     }
 
     /** [sourceRemoved] : `false` pour un `MoveResult.CopiedButSourceKept` — la source existe
@@ -427,6 +471,8 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
             favorites = NoteFavoritesStore.rekey(config.favorites, sourceRepo.id, oldRelativePath, targetRepo.id, newPath),
         )
         persist()
+        writeFavorites(sourceRepo.id)
+        if (targetRepo.id != sourceRepo.id) writeFavorites(targetRepo.id)
     }
 
     /** Une note dupliquée ne reprend PAS le favori de l'originale (décision Android round 28 :

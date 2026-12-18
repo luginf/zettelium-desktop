@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.filled.Image
 import com.zettelium.app.data.storage.ImageFiles
+import com.zettelium.app.parser.CustomSyntax
 import com.zettelium.app.parser.Attachments
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Handyman
@@ -701,10 +702,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         items += ContextMenuItem(tr("editor.formatHeading1")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } }
         items += ContextMenuItem(tr("editor.formatHeading2")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } }
         items += ContextMenuItem(tr("editor.formatHeading3")) { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3, markdown) } }
-        items += ContextMenuItem(tr("editor.formatBold")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "**") } }
+        items += ContextMenuItem(tr("editor.formatBold")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, CustomSyntax.bold()) } }
         items += ContextMenuItem(tr("editor.formatItalic")) { applyFormatting { t, s, e -> EditorFormatting.toggleItalic(t, s, e, markdown) } }
-        items += ContextMenuItem(tr("editor.formatUnderline")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "__") } }
-        items += ContextMenuItem(tr("editor.formatStrikethrough")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, if (markdown) "~~" else "--") } }
+        items += ContextMenuItem(tr("editor.formatUnderline")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, CustomSyntax.underline()) } }
+        items += ContextMenuItem(tr("editor.formatStrikethrough")) { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, CustomSyntax.strike(markdown)) } }
         items += ContextMenuItem(tr("editor.formatComment")) { applyFormatting { t, s, e -> EditorFormatting.toggleComment(t, s, e, markdown) } }
         items += ContextMenuItem(tr("editor.formatList")) { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- ") } }
         items += ContextMenuItem(tr("editor.formatChecklist")) { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- [ ] ") } }
@@ -846,8 +847,9 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
 
     val markdown = state.config.markupPreference == "markdown"
+    val customKey = if (state.config.markupPreference == "custom") state.config.customSyntax else ""
     // Analyse complète (~400 ms pour 90 000 mots) : seulement pour l'aperçu, jamais à la frappe.
-    val blocks = remember(if (previewMode) textFieldValue.text else null, markdown, previewMode) {
+    val blocks = remember(if (previewMode) textFieldValue.text else null, markdown, customKey, previewMode) {
         if (!previewMode) emptyList() else runCatching { Txt2TagsParser.parse(textFieldValue.text, keepBlankLines = true, markdown = markdown) }.getOrDefault(emptyList())
     }
     val checklistIndices = remember(blocks) { Txt2TagsChecklist.assignIndices(blocks) }
@@ -871,11 +873,11 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
     LaunchedEffect(showToc) { if (showToc) tocText = textFieldValue.text }
     val tocSource = if (largeEditor) tocText else textFieldValue.text
-    val tocEntries = remember(tocSource, markdown) { runCatching { Txt2TagsToc.build(tocSource, markdown) }.getOrDefault(emptyList()) }
+    val tocEntries = remember(tocSource, markdown, customKey) { runCatching { Txt2TagsToc.build(tocSource, markdown) }.getOrDefault(emptyList()) }
     // Les liens ne servent qu'aux titres affichés en aperçu.
     val linkIds = remember(if (previewMode) textFieldValue.text else "") { ZettelkastenLinks.findLinks(textFieldValue.text.takeIf { previewMode } ?: "").map { it.zkId }.toSet() }
     var linkTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    LaunchedEffect(linkIds, previewMode, config.previewLinkTitles, markdown) {
+    LaunchedEffect(linkIds, previewMode, config.previewLinkTitles, markdown, customKey) {
         if (!previewMode || !config.previewLinkTitles || linkIds.isEmpty()) {
             linkTitles = emptyMap()
             return@LaunchedEffect
@@ -997,7 +999,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val largeNote = textFieldValue.text.length > LARGE_NOTE_CHARS
     var highlightWindow by remember(screen.relativePath) { mutableStateOf<IntRange?>(null) }
     val highlightOn = config.syntaxHighlighting
-    val transformation: androidx.compose.ui.text.input.VisualTransformation = remember(headingColor, commentColor, markupColor, markdown, largeNote, highlightWindow, highlightOn) {
+    val transformation: androidx.compose.ui.text.input.VisualTransformation = remember(headingColor, commentColor, markupColor, markdown, customKey, largeNote, highlightWindow, highlightOn) {
         if (highlightOn) SyntaxHighlightTransformation(headingColor, commentColor, markupColor, markdown, largeNote, highlightWindow)
         else TabsOnlyTransformation(commentColor)
     }
@@ -1005,7 +1007,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // seulement depuis `editorFontSize`/`editorLineSpacing` compresserait un titre de niveau 1
     // (le plus gros, `1.5em`) plus qu'un titre de niveau 3 — le bug de rendu rapporté
     // ("titres de niveau supérieur plus petits que les titres inférieurs").
-    val headingSizeMultiplier = remember(textFieldValue.text, markdown, highlightOn, largeEditor) { if (highlightOn && !largeEditor) maxHeadingSizeProportion(textFieldValue.text, markdown) else 1f }
+    val headingSizeMultiplier = remember(textFieldValue.text, markdown, customKey, highlightOn, largeEditor) { if (highlightOn && !largeEditor) maxHeadingSizeProportion(textFieldValue.text, markdown) else 1f }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1592,10 +1594,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 Triple("H1", "editor.formatHeading1") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } },
                 Triple("H2", "editor.formatHeading2") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } },
                 Triple("H3", "editor.formatHeading3") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 3, markdown) } },
-                Triple("B", "editor.formatBold") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "**") } },
+                Triple("B", "editor.formatBold") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, CustomSyntax.bold()) } },
                 Triple("I", "editor.formatItalic") { applyFormatting { t, s, e -> EditorFormatting.toggleItalic(t, s, e, markdown) } },
-                Triple("U", "editor.formatUnderline") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, "__") } },
-                Triple("S", "editor.formatStrikethrough") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, if (markdown) "~~" else "--") } },
+                Triple("U", "editor.formatUnderline") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, CustomSyntax.underline()) } },
+                Triple("S", "editor.formatStrikethrough") { applyFormatting { t, s, e -> EditorFormatting.wrapInline(t, s, e, CustomSyntax.strike(markdown)) } },
                 Triple("%", "editor.formatComment") { applyFormatting { t, s, e -> EditorFormatting.toggleComment(t, s, e, markdown) } },
                 Triple("-", "editor.formatList") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- ") } },
                 Triple("[ ]", "editor.formatChecklist") { applyFormatting { t, s, e -> EditorFormatting.toggleLinePrefix(t, s, e, "- [ ] ") } },

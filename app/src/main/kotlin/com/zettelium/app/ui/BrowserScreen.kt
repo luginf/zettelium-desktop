@@ -54,6 +54,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.focus.focusRequester
@@ -126,6 +127,7 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
     }
 
     LaunchedEffect(screen.relativeDir, repo.id) {
+        state.reloadFavorites(repo.id)
         refresh()
     }
     LaunchedEffect(repo.id, children) { state.refreshFolderCounts(repo) }
@@ -301,7 +303,7 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
                     )
                 }
             }
-            TipIconButton(tr("browser.refresh"), onClick = { refresh() }) {
+            TipIconButton(tr("browser.refresh"), onClick = { state.reloadFavorites(repo.id); refresh() }) {
                 Icon(Icons.Filled.Refresh, contentDescription = tr("browser.refresh"))
             }
         }
@@ -317,10 +319,16 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
 Box(modifier = Modifier.fillMaxSize()) {
 LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
             itemsIndexed(shown, key = { _, it -> it.file.absolutePath }) { index, child ->
+                val isFavoriteRow = !child.isDirectory &&
+                    NoteFavoritesStore.isFavorite(state.config.favorites, repo.id, FileRepositoryAccess.relativePath(root, child.file))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (index == navigation.selected) rowSelectionColor() else Color.Transparent)
+                        .background(
+                            if (index == navigation.selected) rowSelectionColor()
+                            else if (isFavoriteRow) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                            else Color.Transparent,
+                        )
                         .padding(vertical = 6.dp)
                         .clickable { open(child) },
                     verticalAlignment = Alignment.CenterVertically,
@@ -332,7 +340,11 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(child.file.name)
+                        Text(
+                            child.file.name,
+                            color = if (child.isDirectory) Color.Unspecified
+                            else LocalContentColor.current.copy(alpha = NoteAge.alphaFor(child.file.lastModified())),
+                        )
                         if (!child.isDirectory) {
                             Text(
                                 tr("browser.lastModified", dateFormat.format(Date(child.file.lastModified()))),

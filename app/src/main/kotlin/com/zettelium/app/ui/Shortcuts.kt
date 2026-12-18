@@ -46,7 +46,7 @@ enum class ShortcutAction(val id: String, val labelKey: String, val default: Key
     CLOSE_TAB("close_tab", "shortcut.closeTab", KeyChord(Key.W.keyCode, ctrl = true)),
     NEXT_TAB("next_tab", "shortcut.nextTab", KeyChord(Key.DirectionRight.keyCode, alt = true)),
     PREVIOUS_TAB("previous_tab", "shortcut.previousTab", KeyChord(Key.DirectionLeft.keyCode, alt = true)),
-    QUICK_OPEN("quick_open", "shortcut.quickOpen", KeyChord(Key.O.keyCode, ctrl = true)),
+    QUICK_OPEN("quick_open", "shortcut.quickOpen", KeyChord(Key.O.keyCode, ctrl = true, shift = true)),
     SEARCH("search", "editor.search", KeyChord(Key.F.keyCode, ctrl = true)),
     INSERT_ID("insert_id", "editor.insertId"),
     INSERT_LINK("insert_link", "editor.insertLink"),
