@@ -1,6 +1,7 @@
 package com.zettelium.app.ui
 
 import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.clickable
 import com.zettelium.app.data.storage.AppConfigState
@@ -129,6 +130,35 @@ private fun MainSettings(state: ZetteliumAppState) {
                     onCheckedChange = { checked -> state.updateConfig { it.copy(tabsEnabled = checked) } },
                 )
                 Text(tr("settings.tabsEnabled"))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = config.ageTint,
+                    onCheckedChange = { checked -> state.updateConfig { it.copy(ageTint = checked) } },
+                )
+                Text(tr("settings.ageTint"))
+            }
+            if (config.ageTint) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple("settings.ageDay1", config.ageDay1) { v: Int -> state.updateConfig { it.copy(ageDay1 = v) } },
+                        Triple("settings.ageDay2", config.ageDay2) { v: Int -> state.updateConfig { it.copy(ageDay2 = v) } },
+                        Triple("settings.ageDay3", config.ageDay3) { v: Int -> state.updateConfig { it.copy(ageDay3 = v) } },
+                    ).forEach { (key, value, set) ->
+                        var text by remember(value) { mutableStateOf(value.toString()) }
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { t ->
+                                val digits = t.filter { c -> c.isDigit() }.take(4)
+                                text = digits
+                                digits.toIntOrNull()?.let(set)
+                            },
+                            label = { Text(tr(key)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
 

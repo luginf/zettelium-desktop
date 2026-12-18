@@ -83,6 +83,11 @@ data class AppConfigState(
     val imageLocation: String = "note",
     val imageNaming: String = "original",
     val imageMaxKb: Int = 0,
+    /** Teinte des notes selon l'ancienneté (voir `NoteAge`) : interrupteur et seuils en jours. */
+    val ageTint: Boolean = true,
+    val ageDay1: Int = 7,
+    val ageDay2: Int = 30,
+    val ageDay3: Int = 180,
     /** Image affichée sous sa ligne dans l'éditeur (hors aperçu). */
     val editorImagePreview: Boolean = false,
     /** Coloration syntaxique de l'éditeur (désactivable : gros fichiers). */
@@ -201,6 +206,10 @@ object AppConfig {
             imageLocation = map["image_location"]?.ifBlank { null } ?: "note",
             imageNaming = map["image_naming"]?.ifBlank { null } ?: "original",
             imageMaxKb = map["image_max_kb"]?.toIntOrNull() ?: 0,
+            ageTint = IniConfigStore.bool(map["age_tint"]) ?: true,
+            ageDay1 = map["age_day1"]?.toIntOrNull()?.coerceAtLeast(0) ?: 7,
+            ageDay2 = map["age_day2"]?.toIntOrNull()?.coerceAtLeast(0) ?: 30,
+            ageDay3 = map["age_day3"]?.toIntOrNull()?.coerceAtLeast(0) ?: 180,
             editorImagePreview = IniConfigStore.bool(map["editor_image_preview"]) ?: false,
             syntaxHighlighting = IniConfigStore.bool(map["syntax_highlighting"]) ?: true,
             largeNoteEditor = IniConfigStore.bool(map["large_note_editor"]) ?: true,
@@ -286,6 +295,10 @@ object AppConfig {
             "image_location" to state.imageLocation,
             "image_naming" to state.imageNaming,
             "image_max_kb" to state.imageMaxKb.toString(),
+            "age_tint" to IniConfigStore.yesNo(state.ageTint),
+            "age_day1" to state.ageDay1.toString(),
+            "age_day2" to state.ageDay2.toString(),
+            "age_day3" to state.ageDay3.toString(),
             "editor_image_preview" to IniConfigStore.yesNo(state.editorImagePreview),
             "syntax_highlighting" to IniConfigStore.yesNo(state.syntaxHighlighting),
             "large_note_editor" to IniConfigStore.yesNo(state.largeNoteEditor),
@@ -413,9 +426,15 @@ object DurableConfigStore {
                 "image_location" to state.imageLocation,
                 "image_naming" to state.imageNaming,
                 "image_max_kb" to state.imageMaxKb.toString(),
+            "age_tint" to IniConfigStore.yesNo(state.ageTint),
+            "age_day1" to state.ageDay1.toString(),
+            "age_day2" to state.ageDay2.toString(),
+            "age_day3" to state.ageDay3.toString(),
                 "editor_image_preview" to IniConfigStore.yesNo(state.editorImagePreview),
             )
             File(primaryRepoRoot, FILE_NAME).writeText(IniConfigStore.write(map), Charsets.UTF_8)
         }
     }
 }
+
+fun AppConfigState.ageTintSettings() = com.zettelium.app.ui.AgeTintSettings(ageTint, ageDay1, ageDay2, ageDay3)

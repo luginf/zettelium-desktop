@@ -1,5 +1,6 @@
 package com.zettelium.app.ui
 
+import com.zettelium.app.data.storage.ageTintSettings
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -250,7 +251,7 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                     } else null
                     ListItem(
                         headlineContent = {
-                            Text(note.fileName, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = NoteAge.alphaFor(note.lastModified)))
+                            Text(note.fileName, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = NoteAge.alphaFor(note.lastModified, state.config.ageTintSettings())))
                         },
                         supportingContent = {
                             // Extrait de contenu autour de la correspondance en mode Contenu

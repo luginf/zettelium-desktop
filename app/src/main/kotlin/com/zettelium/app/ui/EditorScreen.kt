@@ -58,6 +58,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -207,6 +209,8 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // Sous-menu affiché dans le menu "⋮" : null (menu principal), "maintenance" ou "zettelkasten".
     var overflowPage by remember { mutableStateOf<String?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
     var showEncryptDialog by remember { mutableStateOf(false) }
     var showDecryptConfirm by remember { mutableStateOf(false) }
     // Notes chiffrées façon QOwnNotes (`NoteCrypto`, port de `EditorViewModel` Android) :
@@ -1137,6 +1141,22 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text(tr("editor.noteInfo")) },
+                                leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showInfoDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr("editor.deleteNote")) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showDeleteDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(tr("editor.manageImages")) },
                                 leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
                                 onClick = {
@@ -1685,6 +1705,47 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         )
     }
 
+    if (showInfoDialog) {
+        val bytes = file.length()
+        val size = if (bytes < 1024) "$bytes o" else String.format("%.1f Ko (%d o)", bytes / 1024.0, bytes)
+        val modified = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM)
+            .format(java.util.Date(file.lastModified()))
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            title = { Text(tr("editor.noteInfo")) },
+            text = {
+                Column {
+                    Text(file.name, style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text(tr("editor.infoSize", size))
+                    Text(tr("editor.infoModified", modified))
+                }
+            },
+            confirmButton = { TextButton(onClick = { showInfoDialog = false }) { Text(tr("common.ok")) } },
+        )
+    }
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text(tr("browser.deleteConfirmTitle")) },
+            text = { Text(tr("browser.deleteConfirmMessage", file.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    val relPath = screen.relativePath
+                    if (FileRepositoryAccess.deleteNote(file)) {
+                        state.hasUnsavedChanges = false
+                        state.saveCurrentEditor = null
+                        state.onNoteDeleted(repo, relPath)
+                        state.closeTab(EditorTab(repo.id, relPath))
+                    } else {
+                        editorMessage = tr("editor.deleteFailed")
+                    }
+                }) { Text(tr("common.delete")) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text(tr("editor.cancel")) } },
+        )
+    }
     if (showRenameDialog) {
         RenameNoteDialog(
             currentName = file.name,

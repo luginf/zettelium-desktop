@@ -1,6 +1,7 @@
 package com.zettelium.app.ui
 
 import androidx.compose.material.icons.filled.Image
+import com.zettelium.app.data.storage.ageTintSettings
 import com.zettelium.app.parser.Attachments
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Settings
@@ -343,7 +344,7 @@ LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                         Text(
                             child.file.name,
                             color = if (child.isDirectory) Color.Unspecified
-                            else LocalContentColor.current.copy(alpha = NoteAge.alphaFor(child.file.lastModified())),
+                            else LocalContentColor.current.copy(alpha = NoteAge.alphaFor(child.file.lastModified(), state.config.ageTintSettings())),
                         )
                         if (!child.isDirectory) {
                             Text(
