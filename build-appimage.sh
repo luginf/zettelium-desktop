@@ -32,7 +32,11 @@ cp "$APPDIR/zettelium-desktop.png" "$APPDIR/.DirIcon"
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
+# Rapport de crash JVM sur le Bureau (visible, facile à joindre à un signalement, pas /tmp).
+LOGDIR="$(xdg-user-dir DESKTOP 2>/dev/null)"
+[ -d "$LOGDIR" ] || LOGDIR="$HOME"
 exec "$HERE/runtime/bin/java" -XX:TieredStopAtLevel=1 -Dcompose.application.configure.swing.globals=true \
+    -XX:-CreateCoredumpOnCrash -XX:ErrorFile="$LOGDIR/zettelium_hs_err_%p.log" \
     -cp "$HERE/app/*" com.zettelium.app.MainKt "$@"
 RUN
 chmod +x "$APPDIR/AppRun"

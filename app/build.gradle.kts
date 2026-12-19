@@ -75,6 +75,10 @@ compose.desktop {
         // calcul CPU intensif prolongé (`MathExprEval`, réparation de liens sur un très gros
         // dépôt) — à retirer si ça se ressent négativement à l'usage, pas seulement au lancement.
         jvmArgs("-XX:TieredStopAtLevel=1")
+        // Un crash natif (ex. SIGBUS à l'arrêt de session) n'écrit pas de core dump (parfois sur
+        // le Bureau). Le rapport hs_err suit le dossier courant ici (le .cfg n'expanse pas $HOME) ;
+        // l'AppImage, elle, l'écrit sur le Bureau (voir build-appimage.sh).
+        jvmArgs("-XX:-CreateCoredumpOnCrash")
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
