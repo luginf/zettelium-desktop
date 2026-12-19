@@ -1371,3 +1371,14 @@ Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `co
 
 - `FileRepositoryAccess.countNotes` : parcours des noms seulement (jamais le contenu), total récursif par dossier, images et `backups/` exclus. `ZetteliumAppState.folderCounts` / `refreshFolderCounts` (hors thread d'interface), rafraîchi à l'ouverture de l'accueil et du navigateur.
 - Affiché à droite de chaque dépôt et de chaque dossier, info-bulle `browser.folderCountTooltip`. Test : `FileRepositoryAccessTest.countNotesIsRecursiveAndSkipsImagesAndBackups`. Rendu non vérifié visuellement.
+
+## Teinte, favoris partagés, ouverture rapide, balisage personnalisé (2026-12-18)
+
+- **Teinte par ancienneté** : opacité du nom de la note selon la DERNIÈRE MODIFICATION (pas la création) : 1 / 0,65 / 0,45 / 0,3 avec trois seuils en jours réglables (défaut 7, 30, 180) et un interrupteur. Clés `age_tint`, `age_day1..3` (exportées dans la config durable). Fond distinct pour les favoris (`primaryContainer` 40 % ; web `.file-item-fav`).
+- **Favoris dans le dépôt** : `zettelium.json` à la racine de chaque dépôt, `{"version":1,"favorites":["chemin/relatif.txt"]}`, source de vérité. Clés inconnues conservées, fichier illisible jamais écrasé, masqué des listes, synchronisé à l'ouverture du dépôt, créé depuis les favoris locaux s'il manque. Pas de tombstone : retirer un favori = relire puis réécrire. Les caches locaux restent (config.ini / SharedPreferences / IndexedDB).
+- **Ouverture rapide** Ctrl+Maj+O (desktop et web).
+- **Balisage personnalisé** (`markup_preference = custom`) : objet global `CustomSyntax.active` lu par le parseur, la coloration, la TOC et les menus de format. Table : gras, italique, souligné, barré, mono, caractère de titre (préfixe `## T` ou encadré `== T ==`), préfixe de commentaire. Listes, tableaux, liens, images, blocs de code restent txt2tags (changer les marqueurs de liste collisionne avec `#`, `+`, `:`, cases à cocher, indentation). Table invalide (espace, doublon, titre de plus d'un caractère) : mode désactivé + erreur dans les réglages. Stockage `custom_syntax`, champs séparés par `¦` (U+00A6, jamais la tabulation : elle casse le .ini). Une même copie du fichier `CustomSyntax` sur chaque port ; tests `CustomSyntaxTest` (web : `test/cases.js`).
+- **Menu Maintenance** : « Informations » (taille, dernière modification) et « Supprimer la note » (confirmation, retrait des favoris/index/onglets, fermeture de l'éditeur).
+- Non vérifié à l'écran ni sur un vrai Nextcloud pour la synchro des favoris.
+- Fichiers : `ui/NoteAge.kt` (`AgeTintSettings`), `data/storage/RepoSettingsFile.kt`, `parser/CustomSyntax.kt`. Réglages dans `AppConfigState` (`ageTintSettings()`).
+- AppImage : `AppRun` écrit le rapport de crash JVM sur le Bureau (`zettelium_hs_err_<pid>.log`), sans core dump (`-XX:-CreateCoredumpOnCrash`). Un SIGBUS à la fermeture de session (AppImage démontée avant `exit()`) est un effet, pas une cause.
