@@ -1078,221 +1078,51 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     // [editorContextMenuItems] et son usage sur le `BasicTextField` plus bas,
                     // même principe qu'Android (menu contextuel natif `ActionMode` sur une
                     // sélection, distinct du menu "Plus d'actions" de la barre d'appli).
-                    DropdownMenu(expanded = showOverflowMenu, onDismissRequest = { showOverflowMenu = false }) {
-                        if (overflowPage == "zettelkasten") {
-                            DropdownMenuItem(
-                                text = { Text(tr("settings.zettelkastenSection"), style = MaterialTheme.typography.titleSmall) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
-                                onClick = { overflowPage = null },
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.insertId")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.INSERT_ID) },
-                                leadingIcon = { Icon(Icons.Filled._123, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    insertAtCursor(ZettelkastenLinks.generateId(format = config.idGenerationFormat))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.insertLink")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.INSERT_LINK) },
-                                leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showLinkPicker = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.goToId")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.GO_TO_ID) },
-                                leadingIcon = { Icon(Icons.Filled.GpsFixed, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    goToOwnId()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.insertTag")) },
-                                leadingIcon = { Icon(Icons.Filled.Numbers, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    scope.launch {
-                                        state.ensureIndexedAsync(repo)
-                                        tagPickerTags = state.indexer.tagCounts(listOf(repo))
-                                    }
-                                },
-                            )
-                        } else if (overflowPage == "maintenance") {
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.maintenance"), style = MaterialTheme.typography.titleSmall) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) },
-                                onClick = { overflowPage = null },
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.renameNote")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.RENAME) },
-                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showRenameDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.noteInfo")) },
-                                leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showInfoDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.deleteNote")) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showDeleteDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.manageImages")) },
-                                leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showImageManager = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.createBackup")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.CREATE_BACKUP) },
-                                leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    createBackup()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.restoreBackup")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.RESTORE_BACKUP) },
-                                leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showBackupRestore = true
-                                },
-                            )
-                            val isFavorite = NoteFavoritesStore.isFavorite(config.favorites, repo.id, screen.relativePath)
-                            DropdownMenuItem(
-                                text = { Text(tr(if (isFavorite) "browser.unfavorite" else "browser.favorite")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.FAVORITE) },
-                                leadingIcon = {
-                                    Icon(if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null)
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    state.toggleFavorite(repo.id, screen.relativePath)
-                                },
-                            )
-                            // Chiffrement façon QOwnNotes : l'action proposée dépend de l'état courant.
-                            if (!isEncrypted) {
-                                DropdownMenuItem(
-                                    text = { Text(tr("editor.encryptNote")) },
-                                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showEncryptDialog = true
-                                    },
-                                )
-                            } else {
-                                DropdownMenuItem(
-                                    text = { Text(tr("editor.decryptNote")) },
-                                    leadingIcon = { Icon(Icons.Filled.LockOpen, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showDecryptConfirm = true
-                                    },
-                                )
-                            }
-                        } else {
-                            if (!previewMode) {
-                                DropdownMenuItem(
-                                    text = { Text(tr("editor.undo")) },
-                                    leadingIcon = { Icon(Icons.Filled.Undo, contentDescription = null) },
-                                    onClick = { showOverflowMenu = false; undo() },
-                                    enabled = undoStackHolder.value?.canUndo == true,
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(tr("editor.redo")) },
-                                    leadingIcon = { Icon(Icons.Filled.Redo, contentDescription = null) },
-                                    onClick = { showOverflowMenu = false; redo() },
-                                    enabled = undoStackHolder.value?.canRedo == true,
-                                )
-                            }
-                            // Recherche aussi en aperçu : repasse alors en édition puis ouvre la barre.
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.search")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.SEARCH) },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    if (previewMode) {
-                                        state.updateConfig { it.copy(previewModeEnabled = false) }
-                                        showSearch = true
-                                    } else {
-                                        showSearch = !showSearch
-                                    }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.graph")) },
-                                leadingIcon = { Icon(Icons.Filled.Hub, contentDescription = null) },
-                                onClick = { showOverflowMenu = false; showGraph = true },
-                            )
-                            if (!previewMode) {
-                                SubMenuEntry(tr("settings.zettelkastenSection"), Icons.Filled.Numbers) { overflowPage = "zettelkasten" }
-                                DropdownMenuItem(
-                                    text = { Text(tr("editor.insertImage")) },
-                                    leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        pickImage()
-                                    },
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.plugins")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.PLUGINS) },
-                                leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    loadPlugins()
-                                    showPluginRun = true
-                                },
-                            )
-                            SubMenuEntry(tr("editor.maintenance"), Icons.Filled.Handyman) { overflowPage = "maintenance" }
-                            // Réglages depuis n'importe quelle note ; "retour" y ramène ici (la note
-                            // est rouverte depuis le disque, d'où la confirmation si modifiée).
-                            DropdownMenuItem(
-                                text = { Text(tr("editor.settings")) },
-                                trailingIcon = { ShortcutHint(state, ShortcutAction.SETTINGS) },
-                                leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    requestLeave { state.openSettings(screen) }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(tr("help.title")) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    requestLeave { state.openHelp(screen) }
-                                },
-                            )
-                        }
-                    }
+                    EditorOverflowMenu(
+                        expanded = showOverflowMenu, page = overflowPage, state = state, repo = repo, screen = screen,
+                        previewMode = previewMode, isEncrypted = isEncrypted,
+                        a = EditorMenuActions(
+                            dismiss = { showOverflowMenu = false },
+                            setPage = { overflowPage = it },
+                            open = { d ->
+                                when (d) {
+                                    EditorDialog.RENAME -> showRenameDialog = true
+                                    EditorDialog.INFO -> showInfoDialog = true
+                                    EditorDialog.DELETE -> showDeleteDialog = true
+                                    EditorDialog.GRAPH -> showGraph = true
+                                    EditorDialog.IMAGE_MANAGER -> showImageManager = true
+                                    EditorDialog.ENCRYPT -> showEncryptDialog = true
+                                    EditorDialog.DECRYPT_CONFIRM -> showDecryptConfirm = true
+                                    EditorDialog.BACKUP_RESTORE -> showBackupRestore = true
+                                    EditorDialog.PLUGIN_RUN -> { loadPlugins(); showPluginRun = true }
+                                    EditorDialog.LINK_PICKER -> showLinkPicker = true
+                                }
+                            },
+                            openTagPicker = {
+                                scope.launch {
+                                    state.ensureIndexedAsync(repo)
+                                    tagPickerTags = state.indexer.tagCounts(listOf(repo))
+                                }
+                            },
+                            toggleSearch = {
+                                if (previewMode) {
+                                    state.updateConfig { it.copy(previewModeEnabled = false) }
+                                    showSearch = true
+                                } else {
+                                    showSearch = !showSearch
+                                }
+                            },
+                            insertAtCursor = { insertAtCursor(it) },
+                            undo = { undo() },
+                            redo = { redo() },
+                            createBackup = { createBackup() },
+                            pickImage = { pickImage() },
+                            requestLeave = { requestLeave(it) },
+                        goToOwnId = { goToOwnId() },
+                        canUndo = undoStackHolder.value?.canUndo == true,
+                        canRedo = undoStackHolder.value?.canRedo == true,
+                        ),
+                    )
                 }
             }
         }
@@ -1705,45 +1535,12 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         )
     }
 
-    if (showInfoDialog) {
-        val bytes = file.length()
-        val size = if (bytes < 1024) "$bytes o" else String.format("%.1f Ko (%d o)", bytes / 1024.0, bytes)
-        val modified = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM)
-            .format(java.util.Date(file.lastModified()))
-        AlertDialog(
-            onDismissRequest = { showInfoDialog = false },
-            title = { Text(tr("editor.noteInfo")) },
-            text = {
-                Column {
-                    Text(file.name, style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(8.dp))
-                    Text(tr("editor.infoSize", size))
-                    Text(tr("editor.infoModified", modified))
-                }
-            },
-            confirmButton = { TextButton(onClick = { showInfoDialog = false }) { Text(tr("common.ok")) } },
-        )
-    }
+    if (showInfoDialog) NoteInfoDialog(file) { showInfoDialog = false }
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text(tr("browser.deleteConfirmTitle")) },
-            text = { Text(tr("browser.deleteConfirmMessage", file.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteDialog = false
-                    val relPath = screen.relativePath
-                    if (FileRepositoryAccess.deleteNote(file)) {
-                        state.hasUnsavedChanges = false
-                        state.saveCurrentEditor = null
-                        state.onNoteDeleted(repo, relPath)
-                        state.closeTab(EditorTab(repo.id, relPath))
-                    } else {
-                        editorMessage = tr("editor.deleteFailed")
-                    }
-                }) { Text(tr("common.delete")) }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text(tr("editor.cancel")) } },
+        DeleteNoteDialog(
+            state, repo, screen.relativePath, file,
+            onFailed = { editorMessage = tr("editor.deleteFailed") },
+            onDismiss = { showDeleteDialog = false },
         )
     }
     if (showRenameDialog) {
@@ -2007,19 +1804,8 @@ private fun LinkPickerDialog(entries: List<Note>, onPick: (Note) -> Unit, onDism
 }
 
 @Composable
-private fun ShortcutHint(state: ZetteliumAppState, action: ShortcutAction) {
+internal fun ShortcutHint(state: ZetteliumAppState, action: ShortcutAction) {
     Shortcuts.chordFor(state.config.shortcuts, action)?.let {
         Text(it.label(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-/** Entrée du menu "⋮" qui ouvre un sous-menu. */
-@Composable
-private fun SubMenuEntry(label: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-        onClick = onClick,
-    )
 }
