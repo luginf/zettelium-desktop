@@ -158,7 +158,7 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
     fun createFromQuery() {
         val repo = createRepo ?: return
         val file = File(File(repo.rootPath), FileRepositoryAccess.ensureExtension(query.trim(), state.config.noteExtensions))
-        if (!file.exists()) FileRepositoryAccess.writeNote(file, "")
+        if (!file.exists()) writeNewNote(state, repo, file)
         state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(File(repo.rootPath), file))
     }
 

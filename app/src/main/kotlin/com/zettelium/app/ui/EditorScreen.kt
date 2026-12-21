@@ -1634,7 +1634,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                     editorMessage = tr("browser.duplicateExists", name)
                 } else {
                     requestLeave {
-                        FileRepositoryAccess.writeNote(target, "")
+                        writeNewNote(state, repo, target)
                         state.indexer.indexNote(repo, target, config.idPattern)
                         state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(root, target))
                     }

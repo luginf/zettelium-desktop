@@ -429,7 +429,7 @@ ListScrollbar(listState)
                 val file = File(currentDir, name)
                 showNewNoteDialog = false
                 if (!file.exists()) {
-                    FileRepositoryAccess.writeNote(file, "")
+                    writeNewNote(state, repo, file)
                     refresh()
                     state.openNoteInTab(repo.id, FileRepositoryAccess.relativePath(root, file))
                 } else {
