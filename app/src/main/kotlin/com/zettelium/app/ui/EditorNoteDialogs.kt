@@ -1,6 +1,7 @@
 package com.zettelium.app.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
@@ -65,5 +66,66 @@ internal fun DeleteNoteDialog(
             }) { Text(tr("common.delete")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("editor.cancel")) } },
+    )
+}
+
+/** Choix d'ouverture d'un lien : onglet courant ou nouvel onglet. */
+@Composable
+internal fun LinkOpenChoiceDialog(onCurrent: () -> Unit, onNewTab: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("editor.linkOpenTitle")) },
+        text = {
+            Column {
+                TextButton(onClick = onCurrent) { Text(tr("editor.linkOpenCurrent")) }
+                TextButton(onClick = onNewTab) { Text(tr("editor.linkOpenNewTab")) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("editor.cancel")) } },
+    )
+}
+
+/** Modifications non enregistrées à la sortie de l'éditeur. */
+@Composable
+internal fun UnsavedLeaveDialog(onSaveAndLeave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(tr("editor.unsavedTitle")) },
+        text = { Text(tr("editor.unsavedMessage")) },
+        confirmButton = { TextButton(onClick = onSaveAndLeave) { Text(tr("editor.saveAndLeave")) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onCancel) { Text(tr("editor.cancel")) }
+                TextButton(onClick = onDiscard) { Text(tr("editor.discard")) }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun ExternalReloadedDialog(onOk: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onOk,
+        title = { Text(tr("editor.externalChangeTitle")) },
+        text = { Text(tr("editor.externalReloaded")) },
+        confirmButton = { TextButton(onClick = onOk) { Text(tr("common.ok")) } },
+    )
+}
+
+/** Fichier modifié sur disque pendant l'édition : écraser, recharger ou annuler. */
+@Composable
+internal fun ExternalConflictDialog(onOverwrite: () -> Unit, onReload: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(tr("editor.externalChangeTitle")) },
+        text = { Text(tr("editor.externalChangeMessage")) },
+        confirmButton = { TextButton(onClick = onOverwrite) { Text(tr("editor.externalChangeOverwrite")) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onCancel) { Text(tr("editor.cancel")) }
+                TextButton(onClick = onReload) { Text(tr("editor.externalChangeReload")) }
+            }
+        },
     )
 }

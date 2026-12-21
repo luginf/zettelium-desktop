@@ -1649,92 +1649,49 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     }
 
     pendingLinkChoice?.let { zkId ->
-        AlertDialog(
-            onDismissRequest = { pendingLinkChoice = null },
-            title = { Text(tr("editor.linkOpenTitle")) },
-            text = {
-                Column {
-                    TextButton(onClick = {
-                        pendingLinkChoice = null
-                        withNoteById(zkId) { note -> requestLeave { state.replaceCurrentTab(repo.id, note.path) } }
-                    }) { Text(tr("editor.linkOpenCurrent")) }
-                    TextButton(onClick = {
-                        pendingLinkChoice = null
-                        withNoteById(zkId) { note -> requestLeave { state.openNoteInTab(repo.id, note.path) } }
-                    }) { Text(tr("editor.linkOpenNewTab")) }
-                }
+        LinkOpenChoiceDialog(
+            onCurrent = {
+                pendingLinkChoice = null
+                withNoteById(zkId) { note -> requestLeave { state.replaceCurrentTab(repo.id, note.path) } }
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { pendingLinkChoice = null }) { Text(tr("editor.cancel")) } },
+            onNewTab = {
+                pendingLinkChoice = null
+                withNoteById(zkId) { note -> requestLeave { state.openNoteInTab(repo.id, note.path) } }
+            },
+            onDismiss = { pendingLinkChoice = null },
         )
     }
 
     pendingLeaveAction?.let { action ->
-        AlertDialog(
-            onDismissRequest = { pendingLeaveAction = null },
-            title = { Text(tr("editor.unsavedTitle")) },
-            text = { Text(tr("editor.unsavedMessage")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingLeaveAction = null
-                    // `save { action() }` : si un conflit externe surgit ici, `action()`
-                    // (quitter l'éditeur) n'est exécuté qu'après résolution — voir `save()`.
-                    save { action() }
-                }) { Text(tr("editor.saveAndLeave")) }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { pendingLeaveAction = null }) { Text(tr("editor.cancel")) }
-                    TextButton(onClick = {
-                        pendingLeaveAction = null
-                        action()
-                    }) { Text(tr("editor.discard")) }
-                }
-            },
+        UnsavedLeaveDialog(
+            // Si un conflit externe surgit ici, `action()` n'est exécuté qu'après résolution (voir `save()`).
+            onSaveAndLeave = { pendingLeaveAction = null; save { action() } },
+            onDiscard = { pendingLeaveAction = null; action() },
+            onCancel = { pendingLeaveAction = null },
         )
     }
 
-    if (externalReloadedNotice) {
-        AlertDialog(
-            onDismissRequest = { externalReloadedNotice = false },
-            title = { Text(tr("editor.externalChangeTitle")) },
-            text = { Text(tr("editor.externalReloaded")) },
-            confirmButton = { TextButton(onClick = { externalReloadedNotice = false }) { Text(tr("common.ok")) } },
-        )
-    }
+    if (externalReloadedNotice) ExternalReloadedDialog { externalReloadedNotice = false }
 
     conflictSource?.let {
         val diskMtimeNow = if (file.exists()) file.lastModified() else 0L
-        AlertDialog(
-            onDismissRequest = {
-                ignoredExternalMtime = diskMtimeNow
+        ExternalConflictDialog(
+            onOverwrite = {
+                performSave()
+                val completion = pendingSaveCompletion
+                pendingSaveCompletion = null
+                conflictSource = null
+                completion?.invoke()
+            },
+            onReload = {
+                reloadFromDisk()
                 pendingSaveCompletion = null
                 conflictSource = null
             },
-            title = { Text(tr("editor.externalChangeTitle")) },
-            text = { Text(tr("editor.externalChangeMessage")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    performSave()
-                    val completion = pendingSaveCompletion
-                    pendingSaveCompletion = null
-                    conflictSource = null
-                    completion?.invoke()
-                }) { Text(tr("editor.externalChangeOverwrite")) }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        ignoredExternalMtime = diskMtimeNow
-                        pendingSaveCompletion = null
-                        conflictSource = null
-                    }) { Text(tr("editor.cancel")) }
-                    TextButton(onClick = {
-                        reloadFromDisk()
-                        pendingSaveCompletion = null
-                        conflictSource = null
-                    }) { Text(tr("editor.externalChangeReload")) }
-                }
+            onCancel = {
+                ignoredExternalMtime = diskMtimeNow
+                pendingSaveCompletion = null
+                conflictSource = null
             },
         )
     }
@@ -1757,52 +1714,6 @@ private fun hexColor(hex: String): Color = runCatching {
 
 /** Sélecteur filtrable pour "insérer un lien" (Phase 5) — filtre par nom de fichier OU
  *  par ID Zettelkasten (cas d'usage : coller un ID copié depuis une autre fiche). */
-@Composable
-private fun LinkPickerDialog(entries: List<Note>, onPick: (Note) -> Unit, onDismiss: () -> Unit) {
-    var filter by remember { mutableStateOf("") }
-    val filtered = remember(entries, filter) {
-        val q = filter.lowercase()
-        if (q.isBlank()) entries else entries.filter { it.fileName.lowercase().contains(q) || (it.zkId?.contains(q) == true) }
-    }
-    val navigation = remember(filtered) { ListNavigation() }
-    val listState = rememberLazyListState()
-    KeepSelectionVisible(navigation, listState)
-    val fieldFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { fieldFocus.requestFocus() }
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.widthIn(min = 320.dp, max = 480.dp).dialogListKeys(navigation, filtered.size, requestFocus = false) { onPick(filtered[it]) }) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(tr("editor.linkPickerTitle"), style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = filter,
-                    onValueChange = { filter = it },
-                    label = { Text(tr("editor.linkPickerFilter")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(fieldFocus),
-                )
-                if (filtered.isEmpty()) {
-                    Text(tr("editor.linkPickerEmpty"), modifier = Modifier.padding(top = 12.dp))
-                } else {
-                    // `fill = false` : le bouton Annuler reste visible sous une longue liste.
-                    ScrollList(Modifier.weight(1f, fill = false).fillMaxWidth().padding(top = 8.dp), listState) {
-                        itemsIndexed(filtered, key = { _, n -> n.repositoryId + "/" + n.path }) { index, note ->
-                            ListItem(
-                                headlineContent = { Text(note.fileName) },
-                                supportingContent = { note.zkId?.let { Text(it) } },
-                                colors = rowColors(index == navigation.selected),
-                                modifier = Modifier.clickable { onPick(note) },
-                            )
-                        }
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(tr("editor.linkPickerCancel")) }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun ShortcutHint(state: ZetteliumAppState, action: ShortcutAction) {
     Shortcuts.chordFor(state.config.shortcuts, action)?.let {
