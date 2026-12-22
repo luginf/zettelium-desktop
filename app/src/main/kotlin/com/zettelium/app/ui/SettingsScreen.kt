@@ -452,6 +452,7 @@ private fun MainSettings(state: ZetteliumAppState) {
                 managedPlugins?.let { plugins ->
                     PluginsDialog(
                         state = state,
+                        repo = managedRepo,
                         plugins = plugins,
                         installRoot = root,
                         reload = reload,

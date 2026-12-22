@@ -780,6 +780,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         }
         when (val outcome = PluginHost.runAction(
             source, textFieldValue.text, cursor, selected, choice, Strings.currentLocale.language, FileRepositoryAccess.baseName(file.name),
+            com.zettelium.app.plugin.PluginSettings.read(pluginSettingsRoot(state, repo)).options[plugin.file.name].orEmpty(),
         )) {
             null -> editorMessage = tr("editor.pluginFailed")
             is PluginOutcome.Message -> editorMessage = outcome.text
@@ -1594,6 +1595,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         // Installation dans le dépôt de greffons partagés s'il y en a un, sinon le dépôt courant.
         PluginsDialog(
             state = state,
+            repo = repo,
             plugins = pluginEntries,
             installRoot = config.globalPluginsRepositoryId?.let { state.repositoryById(it) }?.let { File(it.rootPath) } ?: root,
             reload = { loadPlugins() },

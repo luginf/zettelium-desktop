@@ -53,8 +53,10 @@ fun PluginRunDialog(
     plugins: List<PluginEntry>,
     disabled: Set<String>,
     onToggleDisabled: (PluginEntry, Boolean) -> Unit,
-    templates: Set<String> = emptySet(),
-    onToggleTemplate: (PluginEntry, Boolean) -> Unit = { _, _ -> },
+    // Mode gérer : options d'un greffon, listes "au démarrage" et "à la création d'une note".
+    onOptions: (PluginEntry) -> Unit = {},
+    onStartupList: () -> Unit = {},
+    onCreateList: () -> Unit = {},
     order: List<String>,
     onReorder: (List<String>) -> Unit,
     colors: Map<String, String>,
@@ -142,12 +144,9 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                                         IconButton(onClick = { move(1) }, enabled = index < names.lastIndex) {
                                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("editor.pluginsMoveDown"))
                                         }
-                                        Text(tr("plugins.onCreate"), style = MaterialTheme.typography.labelSmall)
-                                        Checkbox(
-                                            checked = plugin.file.name in templates,
-                                            onCheckedChange = { onToggleTemplate(plugin, it) },
-                                            enabled = enabled,
-                                        )
+                                        if (plugin.hasOptions) {
+                                            TextButton(onClick = { onOptions(plugin) }) { Text(tr("plugins.options")) }
+                                        }
                                         Checkbox(checked = enabled, onCheckedChange = { onToggleDisabled(plugin, !it) })
                                         IconButton(onClick = { pendingRemove = plugin }) {
                                             Icon(Icons.Filled.Delete, contentDescription = tr("plugins.remove"))
@@ -160,6 +159,12 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                                 },
                             )
                         }
+                    }
+                }
+                if (!online && manage) {
+                    Row {
+                        TextButton(onClick = onStartupList) { Text(tr("plugins.startup")) }
+                        TextButton(onClick = onCreateList) { Text(tr("plugins.onCreateList")) }
                     }
                 }
                 if (!online && (manage || plugins.isEmpty())) {

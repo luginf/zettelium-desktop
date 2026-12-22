@@ -1,17 +1,71 @@
 package com.zettelium.app.plugin
 
+import com.zettelium.app.data.storage.RepoSettingsFile
 import org.graalvm.polyglot.Context
 import java.io.File
 
 // Un greffon listé (menu "Greffons") — displayName = Plugin.name si lisible, sinon le nom
 // de fichier.
-data class PluginEntry(val file: File, val displayName: String)
+data class PluginEntry(val file: File, val displayName: String, val hasOptions: Boolean = false)
 
-// Enveloppe appelée avec (text, cursor, selection, choice, lang, noteName) : normalise le retour de
+// Option déclarée par Plugin.options : [type] `text`, `longtext`, `bool` ou `choice` ; [default] est
+// un String (Boolean pour `bool`) ; [choices] = (id, libellé).
+data class PluginOption(val key: String, val label: String, val type: String, val default: Any?, val choices: List<Pair<String, String>>)
+
+// Normalisation et résolution de Plugin.options (même logique que le web et Android), évaluées
+// avant chaque script qui s'en sert.
+private const val OPTIONS_LIB = """
+var __normOptions = function (options, lang) {
+  var loc = function (v, l) { if (v && typeof v === 'object') { var r = v[l] != null ? v[l] : v.en; if (r == null) { for (var k in v) { r = v[k]; break; } } return r; } return v; };
+  var out = [];
+  if (!Array.isArray(options)) return out;
+  options.forEach(function (o) {
+    if (!o || typeof o.key !== 'string' || !o.key) return;
+    var type = ['text', 'longtext', 'bool', 'choice'].indexOf(o.type) >= 0 ? o.type : 'text';
+    var label = loc(o.label, lang);
+    var choices = [];
+    if (type === 'choice' && Array.isArray(o.choices)) {
+      o.choices.forEach(function (c) {
+        if (c == null) return;
+        var id = typeof c === 'object' ? c.id : c;
+        if (id == null) return;
+        var cl = typeof c === 'object' ? loc(c.label, lang) : c;
+        choices.push({ id: String(id), label: String(cl == null ? id : cl) });
+      });
+      if (!choices.length) type = 'text';
+    }
+    var def = o['default'];
+    if (type === 'bool') def = !!def;
+    else if (type === 'choice') def = choices.some(function (c) { return c.id === String(def); }) ? String(def) : choices[0].id;
+    else def = def == null ? '' : String(def);
+    out.push({ key: o.key, label: String(label == null ? o.key : label), type: type, 'default': def, choices: choices });
+  });
+  return out;
+};
+var __resolveOptions = function (declared, saved) {
+  var out = {};
+  declared.forEach(function (o) {
+    var v = saved && saved[o.key];
+    if (o.type === 'bool') out[o.key] = typeof v === 'boolean' ? v : o['default'];
+    else if (o.type === 'choice') out[o.key] = o.choices.some(function (c) { return c.id === v; }) ? v : o['default'];
+    else out[o.key] = typeof v === 'string' ? v : o['default'];
+  });
+  return out;
+};
+"""
+
+private const val OPTIONS_SCRIPT = """
+(function (lang) {
+  return JSON.stringify(typeof Plugin !== 'undefined' ? __normOptions(Plugin.options, lang) : []);
+})
+"""
+
+// Enveloppe appelée avec (text, cursor, selection, choice, lang, noteName, optionsJson) : normalise le retour de
 // Plugin.action en lignes lisibles par parsePluginOutput. Dupliquée côté Android/web.
 private const val RUN_SCRIPT = """
-(function (text, cursor, selection, choice, lang, noteName) {
-  var r = Plugin.action(text, cursor, selection, choice, lang, noteName);
+(function (text, cursor, selection, choice, lang, noteName, optionsJson) {
+  var options = __resolveOptions(__normOptions(Plugin.options, lang), JSON.parse(optionsJson || '{}'));
+  var r = Plugin.action(text, cursor, selection, choice, lang, noteName, options);
   var flat = function (s) { return String(s == null ? '' : s).replace(/[\r\n]+/g, ' '); };
   if (typeof r === 'string') return 'T\n' + r;
   if (r && typeof r === 'object') {
@@ -73,10 +127,11 @@ object PluginHost {
     // jamais d'exception propagée. selection = texte sélectionné ("" si aucun), choice = id
     // choisi parmi Plugin.choices ("" si le greffon n'en déclare pas), lang = langue de l'appli
     // ("en"/"fr"), 5e paramètre d'action ; noteName = nom de la note sans extension, 6e.
-    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = ""): PluginOutcome? = try {
+    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = "", options: Map<String, Any?> = emptyMap()): PluginOutcome? = try {
         newContext().use { context ->
             context.eval("js", source)
-            val result = context.eval("js", RUN_SCRIPT).execute(text, cursor, selection, choice, lang, noteName)
+            context.eval("js", OPTIONS_LIB)
+            val result = context.eval("js", RUN_SCRIPT).execute(text, cursor, selection, choice, lang, noteName, RepoSettingsFile.Json.write(options))
             parsePluginOutput(if (result.isString) result.asString() else null)
         }
     } catch (e: Exception) {
@@ -89,6 +144,24 @@ object PluginHost {
             context.eval("js", source)
             val result = context.eval("js", CHOICES_SCRIPT).execute(lang)
             parsePluginChoices(if (result.isString) result.asString() else null)
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    // Plugin.options normalisées (vide si absentes ou invalides), lues sans exécuter action.
+    fun readOptions(source: String, lang: String = "en"): List<PluginOption> = try {
+        newContext().use { context ->
+            context.eval("js", source)
+            context.eval("js", OPTIONS_LIB)
+            val raw = context.eval("js", OPTIONS_SCRIPT).execute(lang).asString()
+            (RepoSettingsFile.Json.parse(raw) as? List<*>).orEmpty().mapNotNull { item ->
+                val m = item as? Map<*, *> ?: return@mapNotNull null
+                val choices = (m["choices"] as? List<*>).orEmpty().mapNotNull { c ->
+                    (c as? Map<*, *>)?.let { (it["id"] as? String ?: return@let null) to (it["label"] as? String ?: "") }
+                }
+                PluginOption(m["key"] as? String ?: return@mapNotNull null, m["label"] as? String ?: "", m["type"] as? String ?: "text", m["default"], choices)
+            }
         }
     } catch (e: Exception) {
         emptyList()

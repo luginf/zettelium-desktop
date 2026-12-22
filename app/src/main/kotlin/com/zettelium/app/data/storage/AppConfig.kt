@@ -68,8 +68,6 @@ data class AppConfigState(
     val disabledPlugins: Set<String> = emptySet(),
     /** Ordre choisi des greffons (noms de fichier) ; les absents viennent après, par nom. */
     val pluginOrder: List<String> = emptyList(),
-    // Greffons appliqués au contenu d'une nouvelle note.
-    val templatePlugins: Set<String> = emptySet(),
     /** Puce de couleur par greffon : nom de fichier -> hex. */
     val pluginColors: Map<String, String> = emptyMap(),
     /** Dernière note ouverte (rouverte au lancement), avec sa ligne (0 = début). */
@@ -164,7 +162,6 @@ object AppConfig {
     private const val KEY_LAST_REPO = "last_repository_id"
     private const val KEY_DISABLED_PLUGINS = "disabled_plugins"
     private const val KEY_PLUGIN_ORDER = "plugin_order"
-    private const val KEY_TEMPLATE_PLUGINS = "template_plugins"
     private const val KEY_PLUGIN_COLORS = "plugin_colors"
     private const val KEY_SEARCH_ACCENT_SENSITIVE = "search_accent_sensitive"
     private const val KEY_SHORTCUTS = "shortcuts"
@@ -239,7 +236,6 @@ object AppConfig {
             tocPinned = IniConfigStore.bool(map[KEY_TOC_PINNED]) ?: false,
             globalPluginsRepositoryId = map[KEY_GLOBAL_PLUGINS_REPO_ID]?.ifBlank { null },
             disabledPlugins = map[KEY_DISABLED_PLUGINS]?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
-            templatePlugins = map[KEY_TEMPLATE_PLUGINS]?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet(),
             pluginOrder = map[KEY_PLUGIN_ORDER]?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
             pluginColors = map[KEY_PLUGIN_COLORS]?.split("\n")?.mapNotNull { l -> l.split("\t").takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap() ?: emptyMap(),
             lastOpenedRepositoryId = map[KEY_LAST_OPENED_REPO]?.ifBlank { null },
@@ -288,7 +284,6 @@ object AppConfig {
             KEY_GLOBAL_PLUGINS_REPO_ID to state.globalPluginsRepositoryId.orEmpty(),
             KEY_DISABLED_PLUGINS to state.disabledPlugins.joinToString("\n"),
             KEY_PLUGIN_ORDER to state.pluginOrder.joinToString("\n"),
-            KEY_TEMPLATE_PLUGINS to state.templatePlugins.joinToString("\n"),
             KEY_PLUGIN_COLORS to state.pluginColors.entries.joinToString("\n") { it.key + "\t" + it.value },
             KEY_LAST_OPENED_REPO to state.lastOpenedRepositoryId.orEmpty(),
             KEY_LAST_OPENED_PATH to state.lastOpenedPath.orEmpty(),

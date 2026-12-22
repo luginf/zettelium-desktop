@@ -1,16 +1,31 @@
 package com.zettelium.app.ui
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.zettelium.app.i18n.tr
+import com.zettelium.app.plugin.PluginSettings
 import com.zettelium.app.data.storage.FileRepositoryAccess
 import com.zettelium.app.i18n.Strings
 import com.zettelium.app.plugin.PluginEntry
 import com.zettelium.app.plugin.PluginHost
 import java.io.File
 
+private val HASOPT = Regex("\\boptions\\s*:")
+
 /** Nom affiché de chaque fichier de greffon (repli : nom du fichier). */
 fun readPluginEntries(files: List<File>): List<PluginEntry> = files.map { pluginFile ->
     val source = runCatching { FileRepositoryAccess.readNote(pluginFile) }.getOrNull()
-    PluginEntry(pluginFile, source?.let { PluginHost.readName(it, Strings.currentLocale.language) } ?: pluginFile.name)
+    PluginEntry(
+        pluginFile,
+        source?.let { PluginHost.readName(it, Strings.currentLocale.language) } ?: pluginFile.name,
+        hasOptions = source != null && HASOPT.containsMatchIn(source),
+    )
 }
 
 /** Dépôt géré depuis les réglages : greffons partagés, sinon dernier dépôt ouvert, sinon le premier. */
@@ -24,6 +39,7 @@ fun pluginsManagementRepository(state: ZetteliumAppState) = state.config.let { c
 @Composable
 fun PluginsDialog(
     state: ZetteliumAppState,
+    repo: com.zettelium.app.data.Repository,
     plugins: List<PluginEntry>,
     installRoot: File,
     reload: () -> Unit,
@@ -33,6 +49,14 @@ fun PluginsDialog(
     subtitle: String? = null,
 ) {
     val config = state.config
+    val home = pluginSettingsRoot(state, repo)
+    var settings by remember(home) { mutableStateOf(PluginSettings.read(home)) }
+    var listKind by remember { mutableStateOf<String?>(null) }
+    var optionsFor by remember { mutableStateOf<PluginEntry?>(null) }
+    var failure by remember { mutableStateOf(false) }
+    fun save(updated: PluginSettings) {
+        if (PluginSettings.write(home, updated)) settings = updated else failure = true
+    }
     PluginRunDialog(
         plugins = plugins,
         disabled = config.disabledPlugins,
@@ -40,11 +64,9 @@ fun PluginsDialog(
             val name = plugin.file.name
             state.updateConfig { it.copy(disabledPlugins = if (off) it.disabledPlugins + name else it.disabledPlugins - name) }
         },
-        templates = config.templatePlugins,
-        onToggleTemplate = { plugin, on ->
-            val name = plugin.file.name
-            state.updateConfig { it.copy(templatePlugins = if (on) it.templatePlugins + name else it.templatePlugins - name) }
-        },
+        onOptions = { optionsFor = it },
+        onStartupList = { listKind = "startup" },
+        onCreateList = { listKind = "onCreate" },
         order = config.pluginOrder,
         onReorder = { order -> state.updateConfig { it.copy(pluginOrder = order) } },
         colors = config.pluginColors,
@@ -63,8 +85,10 @@ fun PluginsDialog(
             if (FileRepositoryAccess.deleteNote(plugin.file)) {
                 val name = plugin.file.name
                 state.updateConfig {
-                    it.copy(disabledPlugins = it.disabledPlugins - name, templatePlugins = it.templatePlugins - name, pluginOrder = it.pluginOrder - name, pluginColors = it.pluginColors - name)
+                    it.copy(disabledPlugins = it.disabledPlugins - name, pluginOrder = it.pluginOrder - name, pluginColors = it.pluginColors - name)
                 }
+                val cleaned = settings.without(name)
+                if (cleaned != settings) save(cleaned)
             }
             reload()
         },
@@ -72,28 +96,63 @@ fun PluginsDialog(
         manageOnly = manageOnly,
         subtitle = subtitle,
     )
+    listKind?.let { kind ->
+        val startup = kind == "startup"
+        PluginListDialog(
+            title = tr(if (startup) "plugins.startup" else "plugins.onCreateList"),
+            hint = tr(if (startup) "plugins.startupHint" else "plugins.onCreateHint"),
+            names = if (startup) settings.startup else settings.onCreate,
+            available = plugins,
+            onChange = { names -> save(if (startup) settings.copy(startup = names) else settings.copy(onCreate = names)) },
+            onDismiss = { listKind = null },
+        )
+    }
+    optionsFor?.let { plugin ->
+        val source = remember(plugin) { runCatching { FileRepositoryAccess.readNote(plugin.file) }.getOrNull() }
+        val declared = remember(plugin) { source?.let { PluginHost.readOptions(it, Strings.currentLocale.language) }.orEmpty() }
+        if (declared.isEmpty()) optionsFor = null else PluginOptionsDialog(
+            title = tr("plugins.optionsTitle", plugin.displayName),
+            options = declared,
+            saved = settings.options[plugin.file.name].orEmpty(),
+            onSave = { values -> save(settings.copy(options = settings.options + (plugin.file.name to values))); optionsFor = null },
+            onDismiss = { optionsFor = null },
+        )
+    }
+    if (failure) {
+        AlertDialog(
+            onDismissRequest = { failure = false },
+            text = { Text(tr("plugins.settingsFailed")) },
+            confirmButton = { TextButton(onClick = { failure = false }) { Text(tr("common.close")) } },
+        )
+    }
 }
 
+/** Dossier dont le `zettelium.json` porte les réglages des greffons : dépôt de greffons partagés, sinon [repo]. */
+fun pluginSettingsRoot(state: ZetteliumAppState, repo: com.zettelium.app.data.Repository): File =
+    File((state.config.globalPluginsRepositoryId?.let { state.repositoryById(it) } ?: repo).rootPath)
+
 /**
- * Contenu initial d'une nouvelle note : les greffons cochés "à la création" (actifs), dans l'ordre du
- * gestionnaire, appliqués à la suite sur un texte vide. Seuls les résultats texte comptent.
- * Renvoie (texte, ligne du curseur).
+ * Contenu initial d'une nouvelle note : les greffons de la liste "à la création" (zettelium.json),
+ * dans l'ordre de cette liste, actifs seulement, appliqués à la suite sur un texte vide. Seuls les
+ * résultats texte comptent. Renvoie (texte, ligne du curseur).
  */
 fun newNoteTemplate(state: ZetteliumAppState, repo: com.zettelium.app.data.Repository, noteName: String): Pair<String, Int> {
     val config = state.config
-    if (config.templatePlugins.isEmpty()) return "" to 0
+    val settings = PluginSettings.read(pluginSettingsRoot(state, repo))
+    if (settings.onCreate.isEmpty()) return "" to 0
     val local = FileRepositoryAccess.listPluginFiles(File(repo.rootPath))
     val globalRepo = config.globalPluginsRepositoryId?.takeIf { it != repo.id }?.let { state.repositoryById(it) }
     val localNames = local.map { it.name }.toSet()
     val all = local + (globalRepo?.let { FileRepositoryAccess.listPluginFiles(File(it.rootPath)) }.orEmpty().filter { it.name !in localNames })
-    val files = all
-        .filter { it.name in config.templatePlugins && it.name !in config.disabledPlugins }
-        .sortedBy { config.pluginOrder.indexOf(it.name).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
     var text = ""
     var cursor = 0
-    for (file in files) {
+    for (name in settings.onCreate) {
+        val file = all.firstOrNull { it.name == name } ?: continue
+        if (name in config.disabledPlugins) continue
         val source = runCatching { FileRepositoryAccess.readNote(file) }.getOrNull() ?: continue
-        val outcome = PluginHost.runAction(source, text, text.length, "", "", Strings.currentLocale.language, noteName) as? com.zettelium.app.plugin.PluginOutcome.Replace ?: continue
+        val outcome = PluginHost.runAction(
+            source, text, text.length, "", "", Strings.currentLocale.language, noteName, settings.options[name].orEmpty(),
+        ) as? com.zettelium.app.plugin.PluginOutcome.Replace ?: continue
         val (stripped, at) = com.zettelium.app.plugin.stripPluginCursorMarker(outcome.text, outcome.text.length)
         text = stripped
         cursor = at

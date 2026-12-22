@@ -56,6 +56,7 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
     }
 
     PluginTimerTicker(state)
+    StartupPlugins(state)
 
     when (val screen = state.screen) {
         is Screen.RepositoryList -> KeyboardTarget(state) { RepositoryPickerScreen(state) }

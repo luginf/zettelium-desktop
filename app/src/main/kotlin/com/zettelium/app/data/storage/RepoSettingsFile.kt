@@ -18,12 +18,19 @@ object RepoSettingsFile {
     }
 
     /** Écrit [favorites] (triés) en gardant les autres clés ; `false` si l'écriture échoue. */
-    fun writeFavorites(root: File, favorites: Set<String>): Boolean {
+    fun writeFavorites(root: File, favorites: Set<String>): Boolean = writeKey(root, KEY_FAVORITES, favorites.sorted())
+
+    /** Valeur brute de [key], ou `null` si le fichier ou la clé est absent ou illisible. */
+    fun readKey(root: File, key: String): Any? = read(root)?.get(key)
+
+    /** Écrit [value] sous [key] (fichier créé au besoin) en gardant les autres clés ; `false` si le
+     *  fichier existant est illisible (jamais écrasé) ou si l'écriture échoue. */
+    fun writeKey(root: File, key: String, value: Any?): Boolean {
         val file = File(root, NAME)
         val existing = if (file.exists()) read(root) ?: return false else emptyMap()
         val data = LinkedHashMap<String, Any?>(existing)
         data["version"] = 1
-        data[KEY_FAVORITES] = favorites.sorted()
+        data[key] = value
         return try {
             file.writeText(Json.write(data) + "\n")
             true
