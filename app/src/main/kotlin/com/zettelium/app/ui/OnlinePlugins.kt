@@ -76,7 +76,7 @@ fun OnlinePlugins(installed: List<PluginEntry>, onInstall: (RemotePlugin) -> Boo
         AlertDialog(
             onDismissRequest = { pendingUpdate = null },
             title = { Text(tr("plugins.updateTitle")) },
-            text = { Text(tr("plugins.updateConfirm", plugin.fileName, PluginVersion.read(plugin.source)?.let { " ($it)" } ?: "")) },
+            text = { Text(tr("plugins.updateConfirm", plugin.fileName, PluginVersion.read(plugin.source) ?: "?", local[plugin.fileName]?.let { PluginVersion.read(it) } ?: "?")) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingUpdate = null
