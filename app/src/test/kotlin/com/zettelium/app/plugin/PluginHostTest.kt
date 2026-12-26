@@ -240,6 +240,19 @@ class PluginHostTest {
         assertTrue("got $outcome", outcome is PluginOutcome.Html)
     }
 
+    @Test
+    fun `references template follows the editor markup unless a template is chosen`() {
+        val file = File("../../zettelium-plugins/plugins/reference-template.js")
+        assumeTrue(file.exists())
+        fun run(markup: String, options: Map<String, Any?> = emptyMap()) =
+            (PluginHost.runAction(file.readText(), "", 0, options = options, markup = markup) as PluginOutcome.Replace).text
+        assertTrue(run("txt2tags").startsWith("== R"))
+        assertTrue(run("markdown").startsWith("## R"))
+        assertTrue(run("custom").startsWith("== R"))
+        assertTrue(run("markdown", mapOf("active" to "txt2tags")).startsWith("== R"))
+        assertEquals("mine", run("markdown", mapOf("active" to "custom", "custom" to "mine")))
+    }
+
     private fun derivedNote(noteName: String): PluginOutcome? {
         val file = File("../../zettelium-plugins/plugins/derived-note.js")
         assumeTrue(file.exists())

@@ -39,6 +39,10 @@ data class PluginSettings(
         }
     }
 
+    /** Enregistre les options de [fileName] ; celles que cette version du greffon ne déclare pas (ou plus) sont gardées. */
+    fun withOptions(fileName: String, values: Map<String, Any?>) =
+        copy(options = options + (fileName to options[fileName].orEmpty() + values))
+
     /** Retire [fileName] de tous les réglages (greffon supprimé). */
     fun without(fileName: String) = copy(
         startup = startup - fileName, onCreate = onCreate - fileName, options = options - fileName,

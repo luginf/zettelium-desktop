@@ -36,7 +36,7 @@ fun startupPluginOutcomes(state: ZetteliumAppState): List<PluginOutcome> {
     return settings.startup.mapNotNull { name ->
         val file = all.firstOrNull { it.name == name }?.takeIf { name !in state.config.disabledPlugins } ?: return@mapNotNull null
         val source = runCatching { FileRepositoryAccess.readNote(file) }.getOrNull() ?: return@mapNotNull null
-        PluginHost.runAction(source, "", 0, "", "", Strings.currentLocale.language, "", settings.options[name].orEmpty())
+        PluginHost.runAction(source, "", 0, "", "", Strings.currentLocale.language, "", settings.options[name].orEmpty(), state.config.markupPreference)
             ?.let { if (it == PluginOutcome.NeedsNewerApp) PluginOutcome.Message(needsNewerAppMessage(source, name)) else it }
             ?.takeIf { it is PluginOutcome.Message || it is PluginOutcome.Display || it is PluginOutcome.Html || it is PluginOutcome.Timer }
     }

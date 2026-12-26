@@ -1385,7 +1385,7 @@ Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `co
 
 ## Niveau de greffon, zoom, sélecteur de fichiers, recherche par nom (2026-12-26)
 
-- **Greffons trop récents** : `plugin/PluginApi.kt` (`CURRENT` = 6), voir `../zettelium-plugins/CLAUDE.md`. Résultat
+- **Greffons trop récents** : `plugin/PluginApi.kt` (`CURRENT` = 7), voir `../zettelium-plugins/CLAUDE.md`. Résultat
   `PluginOutcome.NeedsNewerApp`, message par `ZetteliumAppState.notice` (dialogue dans `ZetteliumApp`).
 - **Taille de l'interface** : `ui/UiScale.kt`, clé `ui_scale` (0,8 à 3 ; locale à la machine, absente de
   `zettelium.ini`), curseur dans Réglages > Thème, appliqué au relâchement. C'est `LocalDensity` qui est

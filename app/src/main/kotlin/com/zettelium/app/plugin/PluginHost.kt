@@ -60,12 +60,12 @@ private const val OPTIONS_SCRIPT = """
 })
 """
 
-// Enveloppe appelée avec (text, cursor, selection, choice, lang, noteName, optionsJson) : normalise le retour de
+// Enveloppe appelée avec (text, cursor, selection, choice, lang, noteName, optionsJson, markup) : normalise le retour de
 // Plugin.action en lignes lisibles par parsePluginOutput. Dupliquée côté Android/web.
 private const val RUN_SCRIPT = """
-(function (text, cursor, selection, choice, lang, noteName, optionsJson) {
+(function (text, cursor, selection, choice, lang, noteName, optionsJson, markup) {
   var options = __resolveOptions(__normOptions(Plugin.options, lang), JSON.parse(optionsJson || '{}'));
-  var r = Plugin.action(text, cursor, selection, choice, lang, noteName, options);
+  var r = Plugin.action(text, cursor, selection, choice, lang, noteName, options, markup);
   var flat = function (s) { return String(s == null ? '' : s).replace(/[\r\n]+/g, ' '); };
   if (typeof r === 'string') return 'T\n' + r;
   if (r && typeof r === 'object') {
@@ -126,12 +126,13 @@ object PluginHost {
     // null = erreur JS, Plugin/action absent, résultat inexploitable ou contexte non créé —
     // jamais d'exception propagée. selection = texte sélectionné ("" si aucun), choice = id
     // choisi parmi Plugin.choices ("" si le greffon n'en déclare pas), lang = langue de l'appli
-    // ("en"/"fr"), 5e paramètre d'action ; noteName = nom de la note sans extension, 6e.
-    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = "", options: Map<String, Any?> = emptyMap()): PluginOutcome? = if (PluginApi.needsNewerApp(source)) PluginOutcome.NeedsNewerApp else try {
+    // ("en"/"fr"), 5e paramètre d'action ; noteName = nom de la note sans extension, 6e ; markup =
+    // balisage de l'éditeur ("txt2tags", "markdown" ou "custom"), 8e.
+    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = "", options: Map<String, Any?> = emptyMap(), markup: String = "txt2tags"): PluginOutcome? = if (PluginApi.needsNewerApp(source)) PluginOutcome.NeedsNewerApp else try {
         newContext().use { context ->
             context.eval("js", source)
             context.eval("js", OPTIONS_LIB)
-            val result = context.eval("js", RUN_SCRIPT).execute(text, cursor, selection, choice, lang, noteName, RepoSettingsFile.Json.write(options))
+            val result = context.eval("js", RUN_SCRIPT).execute(text, cursor, selection, choice, lang, noteName, RepoSettingsFile.Json.write(options), markup)
             parsePluginOutput(if (result.isString) result.asString() else null)
         }
     } catch (e: Exception) {

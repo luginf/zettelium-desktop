@@ -782,6 +782,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         when (val outcome = PluginHost.runAction(
             source, textFieldValue.text, cursor, selected, choice, Strings.currentLocale.language, FileRepositoryAccess.baseName(file.name),
             com.zettelium.app.plugin.PluginSettings.read(pluginSettingsRoot(state, repo)).options[plugin.file.name].orEmpty(),
+            state.config.markupPreference,
         )) {
             null -> editorMessage = tr("editor.pluginFailed")
             PluginOutcome.NeedsNewerApp -> state.notice = needsNewerAppMessage(source, plugin.file.name)

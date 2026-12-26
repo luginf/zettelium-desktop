@@ -57,6 +57,12 @@ class PluginSettingsTest {
     }
 
     @Test
+    fun `saving options keeps the values this plugin version does not declare`() {
+        val settings = PluginSettings(options = mapOf("t.js" to mapOf("custom" to "mine", "active" to "a")))
+        assertEquals(mapOf("custom" to "mine", "active" to "b"), settings.withOptions("t.js", mapOf("active" to "b")).options["t.js"])
+    }
+
+    @Test
     fun `missing or malformed settings give empty values`() {
         val dir = Files.createTempDirectory("zet-plugin-settings").toFile()
         try {

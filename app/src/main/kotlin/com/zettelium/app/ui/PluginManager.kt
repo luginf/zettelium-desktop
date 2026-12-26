@@ -121,7 +121,7 @@ fun PluginsDialog(
             title = tr("plugins.optionsTitle", plugin.displayName),
             options = declared,
             saved = settings.options[plugin.file.name].orEmpty(),
-            onSave = { values -> save(settings.copy(options = settings.options + (plugin.file.name to values))); optionsFor = null },
+            onSave = { values -> save(settings.withOptions(plugin.file.name, values)); optionsFor = null },
             onDismiss = { optionsFor = null },
         )
     }
@@ -158,7 +158,7 @@ fun newNoteTemplate(state: ZetteliumAppState, repo: com.zettelium.app.data.Repos
         if (name in config.disabledPlugins) continue
         val source = runCatching { FileRepositoryAccess.readNote(file) }.getOrNull() ?: continue
         val outcome = PluginHost.runAction(
-            source, text, text.length, "", "", Strings.currentLocale.language, noteName, settings.options[name].orEmpty(),
+            source, text, text.length, "", "", Strings.currentLocale.language, noteName, settings.options[name].orEmpty(), config.markupPreference,
         )
         // La note est créée quand même, sans l'apport de ce greffon.
         if (outcome == PluginOutcome.NeedsNewerApp) state.notice = needsNewerAppMessage(source, name)
