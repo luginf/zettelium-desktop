@@ -12,7 +12,9 @@ import com.zettelium.app.i18n.tr
 import com.zettelium.app.plugin.PluginSettings
 import com.zettelium.app.data.storage.FileRepositoryAccess
 import com.zettelium.app.i18n.Strings
+import com.zettelium.app.plugin.PluginApi
 import com.zettelium.app.plugin.PluginEntry
+import com.zettelium.app.plugin.PluginOutcome
 import com.zettelium.app.plugin.PluginHost
 import java.io.File
 
@@ -25,8 +27,13 @@ fun readPluginEntries(files: List<File>): List<PluginEntry> = files.map { plugin
         pluginFile,
         source?.let { PluginHost.readName(it, Strings.currentLocale.language) } ?: pluginFile.name,
         hasOptions = source != null && HASOPT.containsMatchIn(source),
+        needsNewerApp = source != null && PluginApi.needsNewerApp(source),
     )
 }
+
+/** "Mettez à jour Zettelium", avec le nom du greffon. */
+fun needsNewerAppMessage(source: String, fileName: String): String =
+    tr("plugins.needsNewerApp", PluginHost.readName(source, Strings.currentLocale.language) ?: fileName)
 
 /** Dépôt géré depuis les réglages : greffons partagés, sinon dernier dépôt ouvert, sinon le premier. */
 fun pluginsManagementRepository(state: ZetteliumAppState) = state.config.let { c ->
@@ -152,7 +159,10 @@ fun newNoteTemplate(state: ZetteliumAppState, repo: com.zettelium.app.data.Repos
         val source = runCatching { FileRepositoryAccess.readNote(file) }.getOrNull() ?: continue
         val outcome = PluginHost.runAction(
             source, text, text.length, "", "", Strings.currentLocale.language, noteName, settings.options[name].orEmpty(),
-        ) as? com.zettelium.app.plugin.PluginOutcome.Replace ?: continue
+        )
+        // La note est créée quand même, sans l'apport de ce greffon.
+        if (outcome == PluginOutcome.NeedsNewerApp) state.notice = needsNewerAppMessage(source, name)
+        if (outcome !is PluginOutcome.Replace) continue
         val (stripped, at) = com.zettelium.app.plugin.stripPluginCursorMarker(outcome.text, outcome.text.length)
         text = stripped
         cursor = at

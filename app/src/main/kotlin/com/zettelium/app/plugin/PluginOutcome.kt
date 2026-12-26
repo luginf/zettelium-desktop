@@ -25,6 +25,9 @@ sealed interface PluginOutcome {
     // Minuteur affiché dans l'éditeur (chronomètre, compte à rebours, pomodoro), voir PluginTimer.
     data class Timer(val spec: TimerSpec) : PluginOutcome
 
+    // Le greffon exige un Zettelium plus récent (voir PluginApi) : il n'a pas été exécuté.
+    data object NeedsNewerApp : PluginOutcome
+
     // Ouvre "Nouvelle note" avec [name] (sans extension), sélectionné à partir de [selectStart].
     data class NewNote(val name: String, val selectStart: Int) : PluginOutcome
 }

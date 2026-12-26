@@ -99,6 +99,8 @@ data class AppConfigState(
     val autoSaveMinutes: Int = 5,
     /** Rendu logiciel de Skia (contourne les plantages de pilotes GPU) ; lu au démarrage. */
     val softwareRendering: Boolean = false,
+    /** Grossissement de toute l'interface (écrans haute définition), propre à ce poste (non exporté). */
+    val uiScale: Float = 1f,
     /** Barre d'outils de mise en forme au-dessus de l'éditeur. */
     val editorToolbar: Boolean = false,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
@@ -215,6 +217,7 @@ object AppConfig {
             largeNoteEditor = IniConfigStore.bool(map["large_note_editor"]) ?: true,
             autoSave = IniConfigStore.bool(map["auto_save"]) ?: false,
             autoSaveMinutes = (map["auto_save_minutes"]?.toIntOrNull() ?: 5).coerceIn(1, 60),
+            uiScale = com.zettelium.app.ui.normalizeUiScale(map["ui_scale"]?.toFloatOrNull() ?: 1f),
             softwareRendering = IniConfigStore.bool(map["software_rendering"]) ?: false,
             editorToolbar = IniConfigStore.bool(map["editor_toolbar"]) ?: false,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
@@ -304,6 +307,7 @@ object AppConfig {
             "large_note_editor" to IniConfigStore.yesNo(state.largeNoteEditor),
             "auto_save" to IniConfigStore.yesNo(state.autoSave),
             "auto_save_minutes" to state.autoSaveMinutes.toString(),
+            "ui_scale" to state.uiScale.toString(),
             "software_rendering" to IniConfigStore.yesNo(state.softwareRendering),
             "editor_toolbar" to IniConfigStore.yesNo(state.editorToolbar),
             KEY_MARKUP to state.markupPreference,

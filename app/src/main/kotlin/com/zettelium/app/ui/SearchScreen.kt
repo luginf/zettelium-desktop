@@ -57,6 +57,13 @@ import androidx.compose.ui.unit.dp
 import com.zettelium.app.data.Note
 import com.zettelium.app.data.storage.NoteFavoritesStore
 import com.zettelium.app.i18n.tr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Attente après la dernière frappe avant de lire les fichiers (recherche par contenu). */
+private const val CONTENT_SEARCH_DELAY_MS = 250L
 
 /** Modes de recherche — voir PLAN.md Phase 4, `../zettelium-android/.../ui/SearchScreen.kt`
  *  pour la logique de référence. */
@@ -80,10 +87,9 @@ enum class SearchScope(val labelKey: String) {
  * s'il y a plus d'un dépôt ET un dépôt ambiant). [screen.repositoryId] `null` : recherche
  * ouverte depuis la page d'accueil, portée toujours "tous les dépôts", pas de sélecteur.
  *
- * Contrairement à Android/web (index persistant en base/IndexedDB), la recherche par
- * CONTENU ici scanne les fichiers à la demande (`Indexer.searchByContent`, PLAN.md Phase 4
- * — pas de cache prématuré) : réindexe systématiquement (`ensureIndexed`, incrémental par
- * mtime) avant de lancer une recherche, pour ne jamais chercher dans un index périmé.
+ * Chaque mode ne lit que ce qu'il lui faut : NOM, la liste des fichiers (`listNoteNames`) ;
+ * CONTENU, les fichiers eux-mêmes, dès qu'une requête est saisie, hors du thread d'interface ;
+ * #TAG et SANS ID, l'index complet (`ensureIndexedAsync`), construit à l'entrée dans ces modes.
  */
 @Composable
 fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
@@ -107,24 +113,41 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
         listOfNotNull(state.repositoryById(screen.repositoryId))
     }
 
-    var indexReady by remember { mutableStateOf(0) }
+    var names by remember { mutableStateOf<List<Note>?>(null) }
     LaunchedEffect(screen.repositoryId, scope) {
+        names = null
+        names = state.listNoteNames(scopedRepositories)
+    }
+    // Tags et ID Zettelkasten ne sont connus qu'en lisant les notes : indexation dans ces modes seulement.
+    val needsIndex = mode == SearchMode.TAG || mode == SearchMode.NO_ID
+    var indexReady by remember { mutableStateOf(0) }
+    LaunchedEffect(screen.repositoryId, scope, needsIndex) {
+        if (!needsIndex) return@LaunchedEffect
         state.ensureIndexedAsync(*scopedRepositories.toTypedArray())
         indexReady++
     }
+    var readingContent by remember { mutableStateOf(false) }
+    val busy = names == null || readingContent || (needsIndex && state.indexingCount > 0)
 
-    fun runSearch() {
+    suspend fun runSearch() {
         val sensitive = state.config.searchAccentSensitive
         var excerpts = emptyMap<String, String>()
         val favorites = state.config.favorites
         val found = if (sortFavoritesFirst && query.isBlank()) {
-            scopedRepositories.flatMap { repo -> state.indexer.searchByName(repo.id, "", sensitive) }
+            names.orEmpty()
         } else when (mode) {
-            SearchMode.NAME -> scopedRepositories.flatMap { state.indexer.searchByName(it.id, query, sensitive) }
+            SearchMode.NAME -> state.indexer.filterByName(names.orEmpty(), query, sensitive)
             SearchMode.TAG -> scopedRepositories.flatMap { state.indexer.searchByTag(it.id, query, sensitive) }
             SearchMode.NO_ID -> scopedRepositories.flatMap { state.indexer.searchWithoutId(it.id, query, sensitive) }
             SearchMode.CONTENT -> {
-                val matches = state.indexer.searchByContent(scopedRepositories, query, sensitive)
+                val files = names.orEmpty()
+                val matches = if (query.isBlank()) emptyList() else {
+                    delay(CONTENT_SEARCH_DELAY_MS)
+                    withContext(Dispatchers.IO) {
+                        val job = coroutineContext
+                        state.indexer.searchByContent(scopedRepositories, query, sensitive, files) { job.ensureActive() }
+                    }
+                }
                 excerpts = matches.mapNotNull { (note, excerpt) -> excerpt?.let { "${note.repositoryId}/${note.path}" to it } }.toMap()
                 matches.map { it.first }
             }
@@ -137,7 +160,11 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
         }
     }
 
-    LaunchedEffect(mode, scope, query, screen.repositoryId, sortFavoritesFirst, indexReady) { runSearch() }
+    LaunchedEffect(mode, scope, query, screen.repositoryId, sortFavoritesFirst, indexReady, names) {
+        readingContent = mode == SearchMode.CONTENT && query.isNotBlank()
+        runSearch()
+        readingContent = false
+    }
 
     // Champ de recherche actif à l'ouverture et après un changement de mode ou de portée.
     val queryFocus = remember { FocusRequester() }
@@ -154,7 +181,7 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
     }
 
     // Nom sans résultat : Entrée crée la note à la racine du dépôt (Ctrl+Maj+O ouvre ou crée).
-    val createRepo = if (mode == SearchMode.NAME && query.isNotBlank() && results.isEmpty() && indexReady > 0) scopedRepositories.firstOrNull() else null
+    val createRepo = if (mode == SearchMode.NAME && query.isNotBlank() && results.isEmpty() && names != null) scopedRepositories.firstOrNull() else null
     fun createFromQuery() {
         val repo = createRepo ?: return
         val file = File(File(repo.rootPath), FileRepositoryAccess.ensureExtension(query.trim(), state.config.noteExtensions))
@@ -193,7 +220,7 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (state.indexingCount > 0) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
 
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             SearchMode.entries.forEachIndexed { index, m ->
@@ -233,7 +260,7 @@ fun SearchScreen(state: ZetteliumAppState, screen: Screen.Search) {
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(queryFocus),
         )
 
-        if (query.isNotBlank() && results.isEmpty() && state.indexingCount == 0) {
+        if (query.isNotBlank() && results.isEmpty() && !busy) {
             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                 Text(tr("search.noResults"))
             }

@@ -125,7 +125,12 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                             val enabled = plugin.file.name !in disabled
                             ListItem(
                                 headlineContent = { Text(plugin.displayName) },
-                                supportingContent = if (manage) ({ Text(plugin.file.name) }) else null,
+                                supportingContent = if (manage || plugin.needsNewerApp) ({
+                                    Column {
+                                        if (manage) Text(plugin.file.name)
+                                        if (plugin.needsNewerApp) Text(tr("plugins.needsNewerAppShort"), color = MaterialTheme.colorScheme.error)
+                                    }
+                                }) else null,
                                 leadingContent = colors[plugin.file.name]?.let { hex ->
                                     { PluginDot(hex, if (manage) ({ onColorChange(plugin, nextSwatch(hex)) }) else null) }
                                 } ?: if (manage) ({ PluginDot(null) { onColorChange(plugin, nextSwatch(null)) } }) else null,

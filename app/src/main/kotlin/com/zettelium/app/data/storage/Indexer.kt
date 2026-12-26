@@ -131,6 +131,28 @@ class Indexer {
         }
     }
 
+    /**
+     * Notes de [repo] d'après les seuls noms de fichiers : aucun contenu lu, rien n'est ajouté à
+     * l'index. Une note déjà indexée garde ses titre, ID et tags connus. Suffit à la recherche
+     * par nom, et donne la liste des fichiers à lire à la recherche par contenu.
+     */
+    fun listNames(repo: Repository, extensions: List<String>, allExtensions: Boolean): List<Note> {
+        val root = File(repo.rootPath)
+        val known = entries(repo.id).associateBy { it.path }
+        return FileRepositoryAccess.listNoteFilesRecursive(root, extensions, allExtensions).map { file ->
+            val path = FileRepositoryAccess.relativePath(root, file)
+            known[path]?.copy(lastModified = file.lastModified()) ?: Note(
+                repositoryId = repo.id,
+                path = path,
+                fileName = file.name,
+                folderPath = FileRepositoryAccess.folderPathOf(path),
+                title = file.name,
+                zkId = null,
+                lastModified = file.lastModified(),
+            )
+        }
+    }
+
     fun indexNote(repo: Repository, file: File, idPattern: String): Note {
         val root = File(repo.rootPath)
         val path = FileRepositoryAccess.relativePath(root, file)
@@ -150,8 +172,11 @@ class Indexer {
     /** Recherche par nom (insensible à la casse, sous-chaîne). */
     // Le nom seul, jamais le titre (première ligne/titre détecté) — un résultat "Nom" doit
     // correspondre au nom de fichier, pas à un contenu sans rapport avec ce qui a été tapé.
-    fun searchByName(repositoryId: String?, query: String, sensitive: Boolean = false): List<Note> {
-        val pool = if (repositoryId != null) entries(repositoryId) else entriesAllRepos()
+    fun searchByName(repositoryId: String?, query: String, sensitive: Boolean = false): List<Note> =
+        filterByName(if (repositoryId != null) entries(repositoryId) else entriesAllRepos(), query, sensitive)
+
+    /** Même recherche sur une liste donnée (voir [listNames]). */
+    fun filterByName(pool: List<Note>, query: String, sensitive: Boolean = false): List<Note> {
         if (query.isBlank()) return pool
         val q = foldForSearch(query, sensitive)
         return pool.filter { foldForSearch(it.fileName, sensitive).contains(q) }
@@ -182,13 +207,22 @@ class Indexer {
     /** Renvoie chaque note trouvée avec un extrait de contexte autour de la correspondance
      *  ([contentExcerpt]) — jamais `null` faute de correspondance ici (l'extrait n'est
      *  calculé que pour des notes déjà retenues par le filtre `.contains` ci-dessous). */
-    fun searchByContent(repositories: List<Repository>, query: String, sensitive: Boolean = false): List<Pair<Note, String?>> {
+    fun searchByContent(
+        repositories: List<Repository>,
+        query: String,
+        sensitive: Boolean = false,
+        /** Notes à lire ; par défaut celles de l'index, sinon une liste de noms ([listNames]). */
+        notes: List<Note>? = null,
+        /** Appelé avant chaque lecture ; lever une exception interrompt la recherche. */
+        onEach: () -> Unit = {},
+    ): List<Pair<Note, String?>> {
         if (query.isBlank()) return emptyList()
         val q = foldForSearch(query, sensitive)
         val result = mutableListOf<Pair<Note, String?>>()
         for (repo in repositories) {
             val root = File(repo.rootPath)
-            for (note in entries(repo.id)) {
+            for (note in notes?.filter { it.repositoryId == repo.id } ?: entries(repo.id)) {
+                onEach()
                 val content = runCatching { FileRepositoryAccess.readNote(File(root, note.path)) }.getOrDefault("")
                 if (foldForSearch(content, sensitive).contains(q)) result.add(note to contentExcerpt(content, query))
             }

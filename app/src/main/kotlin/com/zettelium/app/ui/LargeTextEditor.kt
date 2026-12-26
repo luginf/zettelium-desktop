@@ -4,6 +4,8 @@ import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -350,7 +352,8 @@ fun LargeTextEditor(
     }
 
     Box(modifier) {
-    if (!removed) SwingPanel(
+    // SwingPanel convertit ses pixels avec LocalDensity : sans la densité réelle, l'éditeur serait mal placé.
+    if (!removed) CompositionLocalProvider(LocalDensity provides (LocalNativeDensity.current ?: LocalDensity.current)) { SwingPanel(
         modifier = Modifier.fillMaxSize(),
         factory = { scroll },
         update = {
@@ -395,7 +398,7 @@ fun LargeTextEditor(
                 st.lastSel = TextRange(start, end)
             }
         },
-    )
+    ) }
     snapshot?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
     }
 }

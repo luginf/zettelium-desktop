@@ -10,6 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.focusable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +60,13 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
 
     PluginTimerTicker(state)
     StartupPlugins(state)
+    state.notice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { state.notice = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { state.notice = null }) { Text(tr("common.close")) } },
+        )
+    }
 
     when (val screen = state.screen) {
         is Screen.RepositoryList -> KeyboardTarget(state) { RepositoryPickerScreen(state) }

@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.SemanticsMatcher
@@ -122,13 +123,15 @@ class KeyboardAndPasteTest {
         val id = repoId()
         state.screen = Screen.Search(id, SearchMode.NAME, "note")
         start()
-        rule.waitUntil(10_000) { rule.mainClock.advanceTimeByFrame(); state.indexingCount == 0 }
+        rule.waitUntil(10_000) { rule.mainClock.advanceTimeByFrame(); rule.onAllNodesWithText("note-un.txt", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         frames()
         rule.onNode(hasSetTextAction()).assertIsFocused()
         key(Key.DirectionDown)
         key(Key.DirectionDown)
         key(Key.Enter)
-        val second = state.indexer.searchByName(id, "note", false)[1].path
+        // La recherche par nom ne lit aucun contenu : rien n'a été indexé.
+        assertTrue(state.indexer.entries(id).isEmpty())
+        val second = state.indexer.listNames(state.repositoryById(id)!!, state.config.noteExtensions, false)[1].path
         assertEquals(second, (state.screen as Screen.Editor).relativePath)
     }
 

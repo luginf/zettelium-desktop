@@ -1382,3 +1382,21 @@ Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `co
 - Non vérifié à l'écran ni sur un vrai Nextcloud pour la synchro des favoris.
 - Fichiers : `ui/NoteAge.kt` (`AgeTintSettings`), `data/storage/RepoSettingsFile.kt`, `parser/CustomSyntax.kt`. Réglages dans `AppConfigState` (`ageTintSettings()`).
 - AppImage : `AppRun` écrit le rapport de crash JVM sur le Bureau (`zettelium_hs_err_<pid>.log`), sans core dump (`-XX:-CreateCoredumpOnCrash`). Un SIGBUS à la fermeture de session (AppImage démontée avant `exit()`) est un effet, pas une cause.
+
+## Niveau de greffon, zoom, sélecteur de fichiers, recherche par nom (2026-12-26)
+
+- **Greffons trop récents** : `plugin/PluginApi.kt` (`CURRENT` = 6), voir `../zettelium-plugins/CLAUDE.md`. Résultat
+  `PluginOutcome.NeedsNewerApp`, message par `ZetteliumAppState.notice` (dialogue dans `ZetteliumApp`).
+- **Taille de l'interface** : `ui/UiScale.kt`, clé `ui_scale` (0,8 à 3 ; locale à la machine, absente de
+  `zettelium.ini`), curseur dans Réglages > Thème, appliqué au relâchement. C'est `LocalDensity` qui est
+  multiplié ; un `SwingPanel` doit recevoir `LocalNativeDensity` (sinon il est mal placé), et la police de
+  l'éditeur Swing est multipliée à part. La fenêtre initiale est agrandie d'autant.
+- **Sélecteur de fichiers** : `ui/FilePickerDialog.kt` remplace tous les `JFileChooser` (dossier de dépôt, image,
+  police). Ne pas réintroduire `JFileChooser`.
+- **Recherche** : le mode Nom ne lit plus aucune note (`Indexer.listNames`), le mode Contenu lit les fichiers
+  seulement quand une requête est saisie (hors du thread d'interface, 250 ms après la dernière frappe,
+  interrompu par la frappe suivante). L'index complet n'est construit que pour #Tag et Sans ID. Contrepartie :
+  en mode Nom, le titre sous le nom n'apparaît que pour les notes déjà indexées. Mesuré sur 15 000 notes :
+  0,6 Mo lus par nom, 33 Mo par contenu (toutes les notes, une fois).
+- Vérifié sous Xvfb : sélecteur (ajout d'un dépôt), zoom 1,3 et 1,5, curseur, grosse note zoomée, message du
+  greffon, recherches. Pas essayé : écran HD réel, Windows, sélecteur d'image et de police à l'écran.

@@ -22,7 +22,10 @@ import com.zettelium.app.data.storage.FileRepositoryAccess
 import com.zettelium.app.plugin.PluginCatalog
 import com.zettelium.app.plugin.PluginEntry
 import com.zettelium.app.plugin.PluginVersion
+import com.zettelium.app.plugin.PluginApi
 import com.zettelium.app.plugin.RemotePlugin
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -61,6 +64,9 @@ fun OnlinePlugins(installed: List<PluginEntry>, onInstall: (RemotePlugin) -> Boo
                     trailingContent = {
                         val localSource = local[plugin.fileName]
                         when {
+                            // Ni installation ni mise à jour : la copie locale, qui marche, est gardée.
+                            localSource?.replace("\r\n", "\n") != plugin.source.replace("\r\n", "\n") && PluginApi.needsNewerApp(plugin.source) ->
+                                Text(tr("plugins.needsNewerAppShort"), Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             localSource == null ->
                                 TextButton(onClick = { failed = !onInstall(plugin) }) { Text(tr("plugins.onlineInstall")) }
                             PluginVersion.updateAvailable(localSource, plugin.source) ->

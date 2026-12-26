@@ -32,19 +32,12 @@ import com.zettelium.app.data.storage.AppConfigState
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.parser.Attachments
 import java.io.File
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /** Renommage demandé : [paths] relatifs au dépôt ; [mode] nul = à choisir ; [bulk] : toujours avec indice. */
 data class ImageRenameRequest(val paths: List<String>, val mode: String? = null, val bulk: Boolean = false)
 
-fun chooseImageFile(): File? {
-    val chooser = JFileChooser().apply {
-        fileFilter = FileNameExtensionFilter("JPG, PNG, GIF", "jpg", "jpeg", "png", "gif")
-        isAcceptAllFileFilterUsed = false
-    }
-    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
-}
+/** Extensions proposées par le sélecteur d'image. */
+val IMAGE_PICKER_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif")
 
 /** Choix du nom (si besoin) puis confirmation de la liste `ancien -> nouveau`. */
 @Composable

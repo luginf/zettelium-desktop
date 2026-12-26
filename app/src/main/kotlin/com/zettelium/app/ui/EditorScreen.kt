@@ -229,6 +229,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     var pluginEntries by remember { mutableStateOf<List<PluginEntry>>(emptyList()) }
     var pluginChoicePending by remember { mutableStateOf<Pair<PluginEntry, List<PluginChoice>>?>(null) }
     var imageRename by remember(screen.relativePath) { mutableStateOf<ImageRenameRequest?>(null) }
+    var showImagePicker by remember(screen.relativePath) { mutableStateOf(false) }
     var bigImage by remember(screen.relativePath) { mutableStateOf<File?>(null) }
     var showImageManager by remember(screen.relativePath) { mutableStateOf(false) }
     var pluginDisplay by remember { mutableStateOf<PluginOutcome.Display?>(null) }
@@ -659,8 +660,8 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         }
     }
 
-    fun pickImage() {
-        val source = chooseImageFile() ?: return
+    fun importImage(source: File) {
+        showImagePicker = false
         val maxKb = state.config.imageMaxKb
         when {
             !Attachments.isImageName(source.name) -> editorMessage = tr("image.insertFailed")
@@ -688,7 +689,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 else editorMessage = tr("image.missing")
             }
         }
-        items += ContextMenuItem(tr("editor.insertImage")) { pickImage() }
+        items += ContextMenuItem(tr("editor.insertImage")) { showImagePicker = true }
         ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.let { link ->
             items += ContextMenuItem(tr("editor.formatFollowLink")) {
                 withNoteById(link.zkId) { note ->
@@ -783,6 +784,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             com.zettelium.app.plugin.PluginSettings.read(pluginSettingsRoot(state, repo)).options[plugin.file.name].orEmpty(),
         )) {
             null -> editorMessage = tr("editor.pluginFailed")
+            PluginOutcome.NeedsNewerApp -> state.notice = needsNewerAppMessage(source, plugin.file.name)
             is PluginOutcome.Message -> editorMessage = outcome.text
             is PluginOutcome.Timer -> {
                 val now = System.currentTimeMillis()
@@ -834,6 +836,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     fun selectPlugin(plugin: PluginEntry) {
         showPluginRun = false
         val source = runCatching { FileRepositoryAccess.readNote(plugin.file) }.getOrNull() ?: return
+        if (com.zettelium.app.plugin.PluginApi.needsNewerApp(source)) return runPlugin(plugin, "")
         val choices = PluginHost.readChoices(source, Strings.currentLocale.language)
         if (choices.isEmpty()) runPlugin(plugin, "") else pluginChoicePending = plugin to choices
     }
@@ -1117,7 +1120,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             undo = { undo() },
                             redo = { redo() },
                             createBackup = { createBackup() },
-                            pickImage = { pickImage() },
+                            pickImage = { showImagePicker = true },
                             requestLeave = { requestLeave(it) },
                         goToOwnId = { goToOwnId() },
                         canUndo = undoStackHolder.value?.canUndo == true,
@@ -1127,7 +1130,15 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 }
             }
         }
-        bigImage?.let { source ->
+        if (showImagePicker) {
+        FilePickerDialog(
+            title = tr("editor.insertImage"),
+            extensions = IMAGE_PICKER_EXTENSIONS,
+            onPick = { importImage(it) },
+            onDismiss = { showImagePicker = false },
+        )
+    }
+    bigImage?.let { source ->
             ImageTooBigDialog(
                 sizeKb = (source.length() / 1024).toInt(),
                 maxKb = config.imageMaxKb,
@@ -1257,9 +1268,9 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             style = LargeEditorStyle(
                                 textColor = textColor, backgroundColor = backgroundColor, headingColor = headingColor,
                                 commentColor = commentColor, markupColor = markupColor, selectionColor = selectionColor,
-                                fontName = config.editorFont, fontSize = config.editorFontSize,
+                                fontName = config.editorFont, fontSize = config.editorFontSize * config.uiScale,
                                 lineSpacing = config.editorLineSpacing,
-                                marginH = config.editorMarginHorizontal.toInt(), marginV = config.editorMarginVertical.toInt(),
+                                marginH = (config.editorMarginHorizontal * config.uiScale).toInt(), marginV = (config.editorMarginVertical * config.uiScale).toInt(),
                                 highlight = highlightOn, markdown = markdown,
                             ),
                             modifier = Modifier.fillMaxSize(),
@@ -1275,7 +1286,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                 showPluginRun || tagPickerTags != null || pluginChoicePending != null || imageRename != null ||
                                 bigImage != null || showImageManager || pluginDisplay != null || pluginNewNote != null ||
                                 pendingLeaveAction != null || pendingLinkChoice != null || conflictSource != null ||
-                                externalReloadedNotice,
+                                externalReloadedNotice || showImagePicker || state.notice != null,
                         )
                     }
                 } else {

@@ -52,7 +52,6 @@ import androidx.compose.ui.window.Dialog
 import com.zettelium.app.data.Repository
 import com.zettelium.app.i18n.tr
 import java.io.File
-import javax.swing.JFileChooser
 
 /**
  * Écran liste des dépôts — ajout via un sélecteur de dossier natif Swing
@@ -69,6 +68,7 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
     var renameText by remember { mutableStateOf("") }
     // Confirmation avant retrait (gap Android round 43 comblé) : un tap malencontreux sur
     // l'icône ne retirait auparavant le dépôt de la liste sans AUCUNE confirmation.
+    var showFolderPicker by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<Repository?>(null) }
     val repositories = state.config.repositories.sortedBy { it.order }
     val navigation = remember { ListNavigation() }
@@ -89,7 +89,7 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(tr("repo.title"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("repo.title"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { state.screen = Screen.Search(null) }) {
                     Icon(Icons.Filled.Search, contentDescription = tr("repo.search"))
@@ -101,10 +101,10 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
                     Icon(Icons.Filled.Settings, contentDescription = tr("repo.settings"))
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { pickDirectory()?.let { state.addRepository(it) } }) {
+                Button(onClick = { showFolderPicker = true }) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text(tr("repo.add"))
+                    Text(tr("repo.add"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -212,6 +212,15 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
         )
     }
 
+    if (showFolderPicker) {
+        FilePickerDialog(
+            title = tr("repo.pickDialogTitle"),
+            extensions = null,
+            onPick = { showFolderPicker = false; state.addRepository(it) },
+            onDismiss = { showFolderPicker = false },
+        )
+    }
+
     renameTarget?.let { repo ->
         Dialog(onDismissRequest = { renameTarget = null }) {
             Card(modifier = Modifier.width(320.dp)) {
@@ -241,13 +250,4 @@ private fun parseHexColor(hex: String): Int {
     val cleaned = hex.removePrefix("#")
     val rgb = cleaned.toLong(16).toInt()
     return (0xFF shl 24) or rgb
-}
-
-private fun pickDirectory(): File? {
-    val chooser = JFileChooser().apply {
-        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-        dialogTitle = tr("repo.pickDialogTitle")
-    }
-    val result = chooser.showOpenDialog(null)
-    return if (result == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
 }

@@ -6,7 +6,7 @@ import java.io.File
 
 // Un greffon listé (menu "Greffons") — displayName = Plugin.name si lisible, sinon le nom
 // de fichier.
-data class PluginEntry(val file: File, val displayName: String, val hasOptions: Boolean = false)
+data class PluginEntry(val file: File, val displayName: String, val hasOptions: Boolean = false, val needsNewerApp: Boolean = false)
 
 // Option déclarée par Plugin.options : [type] `text`, `longtext`, `bool` ou `choice` ; [default] est
 // un String (Boolean pour `bool`) ; [choices] = (id, libellé).
@@ -127,7 +127,7 @@ object PluginHost {
     // jamais d'exception propagée. selection = texte sélectionné ("" si aucun), choice = id
     // choisi parmi Plugin.choices ("" si le greffon n'en déclare pas), lang = langue de l'appli
     // ("en"/"fr"), 5e paramètre d'action ; noteName = nom de la note sans extension, 6e.
-    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = "", options: Map<String, Any?> = emptyMap()): PluginOutcome? = try {
+    fun runAction(source: String, text: String, cursor: Int, selection: String = "", choice: String = "", lang: String = "en", noteName: String = "", options: Map<String, Any?> = emptyMap()): PluginOutcome? = if (PluginApi.needsNewerApp(source)) PluginOutcome.NeedsNewerApp else try {
         newContext().use { context ->
             context.eval("js", source)
             context.eval("js", OPTIONS_LIB)

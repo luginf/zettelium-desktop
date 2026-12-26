@@ -1,5 +1,11 @@
 package com.zettelium.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -35,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,8 +56,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.parser.ZettelkastenLinks
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /** Réglages : page principale, plus deux sous-pages (éditeur et aperçu, raccourcis). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -211,6 +216,8 @@ private fun MainSettings(state: ZetteliumAppState) {
                     }
                 }
             }
+
+            UiScaleSetting(config.uiScale) { scale -> state.updateConfig { it.copy(uiScale = scale) } }
 
             // "Modifier les couleurs du thème" — round "inventaire d'UI comparable", demande
             // explicite de l'utilisateur ("rajoute comme sur android la modification de
@@ -485,6 +492,26 @@ private fun EditorSettings(state: ZetteliumAppState) {
             // --- Éditeur (police, taille, marges, interligne) ---
             SectionTitle(tr("settings.editorSection"))
             var customFonts by remember { mutableStateOf(CustomFonts.list()) }
+            // Réglage auquel la police importée sera appliquée ; nul = sélecteur fermé.
+            var importFor by remember { mutableStateOf<String?>(null) }
+            importFor?.let { target ->
+                FilePickerDialog(
+                    title = tr("settings.fontImport"),
+                    extensions = setOf("ttf", "otf", "ttc"),
+                    onPick = { file ->
+                        importFor = null
+                        val name = CustomFonts.import(file)
+                        if (name == null) {
+                            state.notice = tr("settings.fontImportFailed")
+                        } else {
+                            customFonts = CustomFonts.list()
+                            val family = CustomFonts.familyName(name)
+                            state.updateConfig { c -> if (target == "editorFont") c.copy(editorFont = family) else c.copy(previewFont = family) }
+                        }
+                    },
+                    onDismiss = { importFor = null },
+                )
+            }
             var fontExpanded by remember { mutableStateOf(false) }
             ExposedDropdownMenuBox(expanded = fontExpanded, onExpandedChange = { fontExpanded = it }) {
                 OutlinedTextField(
@@ -503,10 +530,7 @@ private fun EditorSettings(state: ZetteliumAppState) {
                         onSelect = { fontExpanded = false; state.updateConfig { c -> c.copy(editorFont = it) } },
                         onImport = {
                             fontExpanded = false
-                            importFont()?.let { name ->
-                                customFonts = CustomFonts.list()
-                                state.updateConfig { c -> c.copy(editorFont = CustomFonts.familyName(name)) }
-                            }
+                            importFor = "editorFont"
                         },
                         onDelete = { name ->
                             CustomFonts.delete(name)
@@ -610,10 +634,7 @@ private fun EditorSettings(state: ZetteliumAppState) {
                         onSelect = { previewFontExpanded = false; state.updateConfig { c -> c.copy(previewFont = it) } },
                         onImport = {
                             previewFontExpanded = false
-                            importFont()?.let { name ->
-                                customFonts = CustomFonts.list()
-                                state.updateConfig { c -> c.copy(previewFont = CustomFonts.familyName(name)) }
-                            }
+                            importFor = "previewFont"
                         },
                         onDelete = { name ->
                             CustomFonts.delete(name)
@@ -739,6 +760,37 @@ private fun ShortcutSettings(state: ZetteliumAppState) {
     }
 }
 
+/** Curseur de grossissement ; appliqué au relâchement, sinon le curseur bougerait sous la souris. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UiScaleSetting(value: Float, onChange: (Float) -> Unit) {
+    var shown by remember(value) { mutableStateOf(value) }
+    // Le changement de taille décale toute la page : ramener le curseur à l'écran pour continuer
+    // à l'ajuster (Android : l'activité est recréée, d'où rememberSaveable).
+    val view = remember { BringIntoViewRequester() }
+    var applied by rememberSaveable { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (applied != value) {
+            applied = value
+            repeat(2) { withFrameNanos { } }
+            view.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(view)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text(tr("settings.uiScale", "%.1f".format(shown)), modifier = Modifier.weight(1f))
+            if (value != 1f) TextButton(onClick = { onChange(1f) }) { Text(tr("settings.uiScaleReset")) }
+        }
+        Slider(
+            value = shown,
+            onValueChange = { shown = normalizeUiScale(it) },
+            onValueChangeFinished = { onChange(shown) },
+            valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
@@ -832,16 +884,4 @@ private fun FontMenuItems(
         leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
         onClick = onImport,
     )
-}
-
-/** Sélecteur de fichier + import ; `null` si annulé ou invalide (le message d'erreur est alors affiché). */
-private fun importFont(): String? {
-    val chooser = JFileChooser().apply {
-        dialogTitle = tr("settings.fontImport")
-        fileFilter = FileNameExtensionFilter(tr("settings.fontFileFilter"), "ttf", "otf", "ttc")
-    }
-    if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return null
-    val name = CustomFonts.import(chooser.selectedFile)
-    if (name == null) javax.swing.JOptionPane.showMessageDialog(null, tr("settings.fontImportFailed"))
-    return name
 }

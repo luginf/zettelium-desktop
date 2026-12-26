@@ -116,6 +116,9 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
      * est enregistré/désenregistré par `EditorScreen` (`DisposableEffect`) tant qu'il est
      * monté — `null` si aucun éditeur n'est affiché ou s'il n'y a rien à enregistrer.
      */
+    /** Message à lire puis fermer, affiché par-dessus l'écran en cours. */
+    var notice: String? by mutableStateOf(null)
+
     /** Minuteur lancé par un greffon ({timer: ...}), un seul à la fois, survit au changement de note. */
     var pluginTimer: com.zettelium.app.plugin.RunningTimer? by mutableStateOf(null)
     var timerNow: Long by mutableStateOf(0L)
@@ -307,6 +310,11 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         } finally {
             indexingCount--
         }
+    }
+
+    /** Notes d'après leurs seuls noms, sans indexer (recherche par nom et par contenu). */
+    suspend fun listNoteNames(repos: List<Repository>) = withContext(Dispatchers.IO) {
+        repos.flatMap { indexer.listNames(it, config.noteExtensions, config.allExtensions) }
     }
 
     /** Nombre de notes par dépôt et dossier (sous-dossiers compris), clé = id du dépôt. */

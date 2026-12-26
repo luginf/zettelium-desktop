@@ -19,12 +19,16 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.ui.DialogKeys
 import com.zettelium.app.ui.KeyChord
 import com.zettelium.app.ui.isNearMissOfEditKey
+import com.zettelium.app.ui.UiScale
 import com.zettelium.app.ui.ZetteliumApp
 import com.zettelium.app.ui.ZetteliumAppState
 import com.zettelium.app.ui.ZetteliumTheme
@@ -61,6 +65,14 @@ fun main() {
     runApp()
 }
 
+private fun initialWindowSize(scale: Float): DpSize {
+    val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    return DpSize(
+        (800 * scale).coerceIn(800f, screen.width.toFloat().coerceAtLeast(800f)).dp,
+        (600 * scale).coerceIn(600f, screen.height.toFloat().coerceAtLeast(600f)).dp,
+    )
+}
+
 private fun runApp() = application {
     val appState = remember { ZetteliumAppState() }
     var windowTitle by remember { mutableStateOf("Zettelium") }
@@ -68,7 +80,11 @@ private fun runApp() = application {
     // Vrai après un raccourci, jusqu'à la prochaine touche enfoncée.
     val typed = remember { BooleanArray(1) }
 
+    // Taille initiale proportionnée au grossissement, sans dépasser l'écran.
+    val windowState = rememberWindowState(size = remember { initialWindowSize(appState.config.uiScale) })
+
     Window(
+        state = windowState,
         onCloseRequest = {
             if (appState.hasUnsavedChanges) showExitConfirm = true else exitApplication()
         },
@@ -114,7 +130,7 @@ private fun runApp() = application {
         ZetteliumTheme(
             themeMode = appState.config.themeMode,
             palette = resolvePalette(appState.config.editorColorScheme, appState.config.customEditorSchemes),
-        ) {
+        ) { UiScale(appState.config.uiScale) {
             ZetteliumApp(state = appState, onTitleChange = { windowTitle = it })
 
             // Éditeur rapide actif : un composant Swing se dessine au-dessus des dialogues Compose
@@ -156,6 +172,6 @@ private fun runApp() = application {
                     },
                 )
             }
-        }
+        } }
     }
 }

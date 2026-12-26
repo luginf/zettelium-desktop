@@ -177,4 +177,41 @@ class IndexerTest {
         assertTrue(excerpt.contains("mot21 mot22 mot23 mot24 mot25 mot26 mot27 mot28 mot29 mot30 CIBLE"))
         assertTrue(!excerpt.contains("mot20 "))
     }
+
+    @Test
+    fun `listNames lists notes without indexing them and keeps what is already known`() {
+        val root = Files.createTempDirectory("indexer").toFile()
+        val repo = newRepo(root)
+        val indexer = Indexer()
+        File(root, "sub").mkdirs()
+        File(root, "depart.txt").writeText("= Un titre =")
+        File(root, "sub/autre.txt").writeText("bonjour")
+
+        val names = indexer.listNames(repo, listOf("txt"), false)
+        assertEquals(setOf("depart.txt", "sub/autre.txt"), names.map { it.path }.toSet())
+        assertEquals("depart.txt", names.first { it.path == "depart.txt" }.title)
+        assertTrue(indexer.entries(repo.id).isEmpty())
+        assertEquals(listOf("depart.txt"), indexer.filterByName(names, "DÉP").map { it.path })
+
+        indexer.indexNote(repo, File(root, "depart.txt"), idPattern)
+        assertEquals("Un titre", indexer.listNames(repo, listOf("txt"), false).first { it.path == "depart.txt" }.title)
+    }
+
+    @Test
+    fun `searchByContent works from a list of names and can be interrupted`() {
+        val root = Files.createTempDirectory("indexer").toFile()
+        val repo = newRepo(root)
+        val indexer = Indexer()
+        repeat(5) { File(root, "n$it.txt").writeText("bonjour $it") }
+        val names = indexer.listNames(repo, listOf("txt"), false)
+
+        assertEquals(listOf("n3.txt"), indexer.searchByContent(listOf(repo), "bonjour 3", notes = names).map { it.first.path })
+
+        var read = 0
+        val stopped = runCatching {
+            indexer.searchByContent(listOf(repo), "bonjour", notes = names) { if (++read == 2) throw InterruptedException() }
+        }
+        assertTrue(stopped.exceptionOrNull() is InterruptedException)
+        assertEquals(2, read)
+    }
 }
