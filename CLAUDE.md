@@ -1400,3 +1400,11 @@ Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `co
   0,6 Mo lus par nom, 33 Mo par contenu (toutes les notes, une fois).
 - Vérifié sous Xvfb : sélecteur (ajout d'un dépôt), zoom 1,3 et 1,5, curseur, grosse note zoomée, message du
   greffon, recherches. Pas essayé : écran HD réel, Windows, sélecteur d'image et de police à l'écran.
+
+## Paquet Debian (2026-12-26)
+
+- `./build-deb.sh` : `/usr/lib/zettelium-desktop` (jars + JRE Temurin 21), `/usr/bin/zettelium-desktop`, icône, `linux/zettelium-desktop.desktop`.
+  Pas le `packageDeb` de jpackage (son lanceur exécute `dpkg -S`, voir 2026-11-27). Version lue dans `packageVersion`.
+- `linux/fetch-jre.sh` : téléchargement du JRE partagé avec `build-appimage.sh`.
+- `StartupWMClass=com-zettelium-app-MainKt` (vérifié par `xprop`) : la fenêtre est rattachée à l'entrée de menu.
+- Vérifié : installation par `apt` sur Ubuntu 24.04, lancement sous Xvfb, désinstallation. Pas vu dans un vrai menu de bureau.

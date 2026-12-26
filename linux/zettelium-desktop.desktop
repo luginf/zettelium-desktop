@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Zettelium
+GenericName=Zettelkasten notes
+GenericName[fr]=Notes Zettelkasten
+GenericName[es]=Notas Zettelkasten
+GenericName[de]=Zettelkasten-Notizen
+Comment=Zettelkasten notes in plain text files
+Comment[fr]=Notes Zettelkasten en fichiers texte
+Comment[es]=Notas Zettelkasten en archivos de texto
+Comment[de]=Zettelkasten-Notizen in Textdateien
+Exec=zettelium-desktop
+Icon=zettelium-desktop
+Categories=Office;
+Keywords=zettelkasten;notes;txt2tags;markdown;
+Terminal=false
+StartupNotify=true
+StartupWMClass=com-zettelium-app-MainKt

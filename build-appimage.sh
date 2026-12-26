@@ -10,15 +10,7 @@ APPDIR=$OUT/Zettelium.AppDir
 rm -rf "$OUT/Zettelium.AppDir" "$OUT/libs" "$OUT/jre"
 ./gradlew -q :app:linuxLibs
 
-mkdir -p "$CACHE"
-if [ ! -f "$CACHE/jre.tar.gz" ]; then
-    API='https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=linux&vendor=eclipse'
-    curl -sSfL "$API" -o "$CACHE/assets.json"
-    set -- $(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))[0]["binary"]["package"]; print(p["link"], p["checksum"])' "$CACHE/assets.json")
-    curl -sSfL "$1" -o "$CACHE/jre.part"
-    echo "$2  $CACHE/jre.part" | sha256sum -c -
-    mv "$CACHE/jre.part" "$CACHE/jre.tar.gz"
-fi
+linux/fetch-jre.sh
 
 mkdir -p "$APPDIR/app" "$OUT/jre"
 tar -xzf "$CACHE/jre.tar.gz" -C "$OUT/jre"

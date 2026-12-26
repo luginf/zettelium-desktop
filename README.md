@@ -14,6 +14,7 @@ Other versions: [Zettelium for Android](https://github.com/luginf/zettelium-andr
 
 From the [latest release](https://github.com/luginf/zettelium-desktop/releases/latest), Java included:
 
+- Debian, Ubuntu and derivatives (amd64): `zettelium-desktop_<version>_amd64.deb` (`sudo apt install ./zettelium-desktop_*_amd64.deb`), adds Zettelium to the applications menu
 - Linux x86_64: `Zettelium-x86_64.AppImage` (`chmod +x`, then run it)
 - Windows x64 (experimental): `zettelium-windows-x64.zip`, unzip and run `Zettelium.exe`
 
@@ -54,6 +55,10 @@ This avoids the GPU driver but is slower, especially on very large notes.
 ## AppImage
 
 `./build-appimage.sh` (appimagetool, zsync, curl, python3, inkscape) produces `app/build/appimage/Zettelium-x86_64.AppImage`.
+
+## Debian package
+
+`./build-deb.sh` (dpkg-deb, curl, python3) produces `app/build/deb/zettelium-desktop_<version>_amd64.deb`, Java included, with the menu entry and icon.
 
 ## Windows (experimental)
 
