@@ -42,7 +42,7 @@ tasks.register<Sync>("linuxLibs") {
 
 // Version affichée dans l'aide : mettre à jour les deux à chaque publication.
 val appVersion = "1.7.0"
-val appReleaseDate = "2026-12-08"
+val appReleaseDate = "2026-12-30"
 
 tasks.processResources {
     inputs.property("appVersion", appVersion)
