@@ -37,6 +37,7 @@ fun OnlinePlugins(installed: List<PluginEntry>, onInstall: (RemotePlugin) -> Boo
     // Nom de fichier -> source locale, relue avec la liste.
     var local by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var pendingUpdate by remember { mutableStateOf<RemotePlugin?>(null) }
+    var pendingAll by remember { mutableStateOf<List<RemotePlugin>>(emptyList()) }
     LaunchedEffect(Unit) {
         val lang = Strings.currentLocale.language
         result = withContext(Dispatchers.IO) {
@@ -53,6 +54,12 @@ fun OnlinePlugins(installed: List<PluginEntry>, onInstall: (RemotePlugin) -> Boo
     }
     if (status != null) Text(tr(status), Modifier.padding(top = 12.dp))
     if (plugins != null) {
+        val updatable = plugins.filter { p ->
+            local[p.fileName]?.let { PluginVersion.updateAvailable(it, p.source) } == true && !PluginApi.needsNewerApp(p.source)
+        }
+        if (updatable.isNotEmpty()) {
+            TextButton(onClick = { pendingAll = updatable }) { Text(tr("plugins.updateAll", updatable.size.toString())) }
+        }
         ScrollList(Modifier.fillMaxWidth().height(360.dp).padding(top = 8.dp)) {
             items(plugins, key = { it.fileName }) { plugin ->
                 ListItem(
@@ -77,6 +84,22 @@ fun OnlinePlugins(installed: List<PluginEntry>, onInstall: (RemotePlugin) -> Boo
                 )
             }
         }
+    }
+    if (pendingAll.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { pendingAll = emptyList() },
+            title = { Text(tr("plugins.updateAll", pendingAll.size.toString())) },
+            text = { Text(tr("plugins.updateAllConfirm") + "\n\n" + pendingAll.joinToString("\n") { it.fileName }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val targets = pendingAll
+                    pendingAll = emptyList()
+                    failed = false
+                    targets.forEach { if (onUpdate(it)) local = local + (it.fileName to it.source) else failed = true }
+                }) { Text(tr("plugins.onlineUpdate")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingAll = emptyList() }) { Text(tr("editor.backupRestoreCancel")) } },
+        )
     }
     pendingUpdate?.let { plugin ->
         AlertDialog(
