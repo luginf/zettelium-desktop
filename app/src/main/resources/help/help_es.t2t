@@ -2,6 +2,10 @@
 
 Un **repositorio** es una carpeta de tu disco. Cada **nota** es un archivo de texto: Zettelium no tiene base de datos, tus archivos se pueden leer en cualquier parte.
 
+= Abrir un archivo =
+
+``zettelium-desktop ruta/notas.md`` abre un archivo ``.md``, ``.t2t`` o de texto como un editor clásico: no entra en ningún repositorio y no se copia. El marcado sigue la extensión. Se conservan la codificación y los finales de línea. Una nota de un repositorio conocido se abre en ese repositorio.
+
 = Repositorios y notas =
 
 - Inicio: "Añadir un repositorio" elige una carpeta. Quitarlo de la lista no borra ningún archivo.
@@ -84,6 +88,8 @@ Ajustes, "Tamaño de la interfaz": un control deslizante amplía o reduce toda l
 
 - Guardar: {{save}}
 - Buscar: {{search}}
+- Buscar y reemplazar: {{replace}} (también en el menú ⋮)
+- Modo sin distracciones: {{distraction_free}} (Escape o el botón arriba a la derecha para salir)
 - Complementos: {{plugins}}
 - Cerrar la pestaña: {{close_tab}}
 - Pestaña siguiente: {{next_tab}}

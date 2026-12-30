@@ -42,6 +42,8 @@ Tests : `./gradlew :app:test`
 
 La configuration est enregistrée dans `~/.config/zettelium/`.
 
+Ouvrir un fichier seul, sans le faire entrer dans un dépôt : `./zettelium-desktop.sh notes.md` (ou `Zettelium-x86_64.AppImage notes.md`).
+
 ## Dépannage
 
 Si l'application plante avec un `SIGSEGV` dans le pilote graphique (observé avec le pilote NVIDIA propriétaire, dans `libnvidia-glcore`, pendant le rendu OpenGL), la lancer avec le rendu logiciel :

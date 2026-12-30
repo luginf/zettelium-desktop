@@ -6,7 +6,7 @@ set -eu
 umask 022
 cd "$(dirname "$0")"
 OUT=app/build/deb
-VERSION=$(sed -n 's/.*packageVersion = "\(.*\)".*/\1/p' app/build.gradle.kts)
+VERSION=$(sed -n 's/^val appVersion = "\(.*\)".*/\1/p' app/build.gradle.kts)
 PKG=$OUT/root
 LIB=$PKG/usr/lib/zettelium-desktop
 DOC=$PKG/usr/share/doc/zettelium-desktop

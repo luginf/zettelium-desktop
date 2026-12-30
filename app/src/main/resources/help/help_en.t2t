@@ -2,6 +2,10 @@
 
 A **repository** is a folder on your disk. Each **note** is a text file: Zettelium has no database, your files stay readable anywhere.
 
+= Open a file =
+
+``zettelium-desktop path/notes.md`` opens a ``.md``, ``.t2t`` or text file like a plain editor: it joins no repository and is not copied. The markup follows the extension. Encoding and line endings are kept. A note of a known repository opens in that repository.
+
 = Repositories and notes =
 
 - Home: "Add a repository" picks a folder. Removing it from the list deletes no file.
@@ -84,6 +88,8 @@ Settings, "Interface size": a slider enlarges or shrinks the whole app, useful o
 
 - Save: {{save}}
 - Search: {{search}}
+- Search and replace: {{replace}} (also in the ⋮ menu)
+- Distraction-free mode: {{distraction_free}} (Escape or the top right button to leave)
 - Plugins: {{plugins}}
 - Close tab: {{close_tab}}
 - Next tab: {{next_tab}}

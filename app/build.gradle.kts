@@ -40,6 +40,16 @@ tasks.register<Sync>("linuxLibs") {
     into(layout.buildDirectory.dir("appimage/libs"))
 }
 
+// Version affichée dans l'aide : mettre à jour les deux à chaque publication.
+val appVersion = "1.7.0"
+val appReleaseDate = "2026-12-08"
+
+tasks.processResources {
+    inputs.property("appVersion", appVersion)
+    inputs.property("appReleaseDate", appReleaseDate)
+    filesMatching("version.properties") { expand("version" to appVersion, "date" to appReleaseDate) }
+}
+
 dependencies {
     windowsRuntime(compose.desktop.windows_x64)
     implementation(compose.desktop.currentOs)
@@ -83,7 +93,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "zettelium-desktop"
-            packageVersion = "1.7.0"
+            packageVersion = appVersion
             // Le runtime jlink allégé n'inclut pas `jdk.unsupported` (`sun.misc.Unsafe`) : GraalJS/
             // Truffle (greffons) plantait avec NoClassDefFoundError. Les autres sont requis par Truffle.
             modules("jdk.unsupported", "java.logging", "java.management", "jdk.management", "jdk.crypto.ec")

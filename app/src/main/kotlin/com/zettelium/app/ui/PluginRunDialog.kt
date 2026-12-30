@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.plugin.PluginEntry
+import com.zettelium.app.plugin.SCOPE_REPOSITORY
+import com.zettelium.app.plugin.SCOPE_SELECTION
+import com.zettelium.app.plugin.pluginScopeAllows
 import com.zettelium.app.plugin.RemotePlugin
 
 // Liste des greffons disponibles (Dialog, comme BackupRestoreDialog) - clic exécute le
@@ -69,6 +72,9 @@ fun PluginRunDialog(
     // Réglages : gestion seule, sans lancement ; [subtitle] = dépôt concerné.
     manageOnly: Boolean = false,
     subtitle: String? = null,
+    // Où l'on se trouve : les greffons non applicables sont grisés.
+    context: String = com.zettelium.app.plugin.SCOPE_NOTE,
+    hasSelection: Boolean = false,
 ) {
     var manage by remember { mutableStateOf(manageOnly) }
     var pendingRemove by remember { mutableStateOf<PluginEntry?>(null) }
@@ -85,7 +91,8 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
             modifier = Modifier.widthIn(min = 320.dp, max = 560.dp)
                 .dialogListKeys(navigation, if (online) 0 else visible.size) { i ->
                     val plugin = visible[i]
-                    if (manage) onToggleDisabled(plugin, plugin.file.name !in disabled) else onSelect(plugin)
+                    if (manage) onToggleDisabled(plugin, plugin.file.name !in disabled)
+                    else if (pluginScopeAllows(plugin.scope, context, hasSelection)) onSelect(plugin)
                 },
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -123,14 +130,25 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                     ScrollList(Modifier.fillMaxWidth().height(240.dp).padding(top = 8.dp), listState) {
                         itemsIndexed(visible, key = { _, p -> p.file.absolutePath }) { rowIndex, plugin ->
                             val enabled = plugin.file.name !in disabled
+                            val allowed = manage || pluginScopeAllows(plugin.scope, context, hasSelection)
+                            val reason = if (allowed) null
+                            else tr(
+                                when (plugin.scope) {
+                                    SCOPE_REPOSITORY -> "plugins.needsRepo"
+                                    SCOPE_SELECTION -> "plugins.needsSelection"
+                                    else -> "plugins.needsNote"
+                                },
+                            )
                             ListItem(
-                                headlineContent = { Text(plugin.displayName) },
+                                headlineContent = {
+                                    Text(plugin.displayName, color = if (allowed) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+                                },
                                 supportingContent = if (manage || plugin.needsNewerApp) ({
                                     Column {
                                         if (manage) Text(plugin.file.name)
                                         if (plugin.needsNewerApp) Text(tr("plugins.needsNewerAppShort"), color = MaterialTheme.colorScheme.error)
                                     }
-                                }) else null,
+                                }) else reason?.let { { Text(it) } },
                                 leadingContent = colors[plugin.file.name]?.let { hex ->
                                     { PluginDot(hex, if (manage) ({ onColorChange(plugin, nextSwatch(hex)) }) else null) }
                                 } ?: if (manage) ({ PluginDot(null) { onColorChange(plugin, nextSwatch(null)) } }) else null,
@@ -160,7 +178,7 @@ val navigation = remember(manage, online, visible.map { it.file.name }) { ListNa
                                 }) else null,
                                 colors = rowColors(rowIndex == navigation.selected),
                                 modifier = Modifier.clickable {
-                                    if (manage) onToggleDisabled(plugin, enabled) else onSelect(plugin)
+                                    if (manage) onToggleDisabled(plugin, enabled) else if (allowed) onSelect(plugin)
                                 },
                             )
                         }

@@ -6,7 +6,23 @@ import java.io.File
 
 // Un greffon listé (menu "Greffons") — displayName = Plugin.name si lisible, sinon le nom
 // de fichier.
-data class PluginEntry(val file: File, val displayName: String, val hasOptions: Boolean = false, val needsNewerApp: Boolean = false)
+data class PluginEntry(val file: File, val displayName: String, val hasOptions: Boolean = false, val needsNewerApp: Boolean = false, val scope: String = SCOPE_NOTE)
+
+/** Champs d'application (`Plugin.scope`) : absent ou inconnu = note ouverte. */
+const val SCOPE_GLOBAL = "global"
+const val SCOPE_REPOSITORY = "repository"
+const val SCOPE_NOTE = "note"
+const val SCOPE_SELECTION = "selection"
+
+/** [context] : note ouverte, dépôt sans note, ou hors dépôt. [hasSelection] : texte sélectionné dans la note. */
+fun pluginScopeAllows(scope: String, context: String, hasSelection: Boolean = false): Boolean = when (scope) {
+    SCOPE_GLOBAL -> true
+    SCOPE_REPOSITORY -> context != SCOPE_GLOBAL
+    SCOPE_SELECTION -> context == SCOPE_NOTE && hasSelection
+    else -> context == SCOPE_NOTE
+}
+
+data class PluginInfo(val name: String?, val scope: String, val hasOptions: Boolean)
 
 // Option déclarée par Plugin.options : [type] `text`, `longtext`, `bool` ou `choice` ; [default] est
 // un String (Boolean pour `bool`) ; [choices] = (id, libellé).
@@ -90,9 +106,15 @@ private const val RUN_SCRIPT = """
 """
 
 private const val CHOICES_SCRIPT = """
-(function (lang) {
+(function (lang, optionsJson) {
   var __loc = function (v, l) { if (v && typeof v === 'object') { var r = v[l] != null ? v[l] : v.en; if (r == null) { for (var k in v) { r = v[k]; break; } } return r; } return v; };
   var c = (typeof Plugin !== 'undefined' && Plugin.choices) || [];
+  if (typeof Plugin !== 'undefined' && typeof Plugin.choicesFor === 'function') {
+    try {
+      var f = Plugin.choicesFor(__resolveOptions(__normOptions(Plugin.options, lang), JSON.parse(optionsJson || '{}')));
+      if (Array.isArray(f) && f.length) c = f;
+    } catch (e) {}
+  }
   var flat = function (s) { return String(s).replace(/[\t\r\n]+/g, ' '); };
   var out = [];
   for (var i = 0; i < c.length; i++) {
@@ -108,6 +130,18 @@ private const val NAME_SCRIPT = """
   var __loc = function (v, l) { if (v && typeof v === 'object') { var r = v[l] != null ? v[l] : v.en; if (r == null) { for (var k in v) { r = v[k]; break; } } return r; } return v; };
   var n = typeof Plugin !== 'undefined' ? __loc(Plugin.name, lang) : null;
   return typeof n === 'string' ? n : null;
+})
+"""
+
+// Nom, champ d'application et présence d'options, en une seule évaluation du greffon.
+private const val INFO_SCRIPT = """
+(function (lang) {
+  var __loc = function (v, l) { if (v && typeof v === 'object') { var r = v[l] != null ? v[l] : v.en; if (r == null) { for (var k in v) { r = v[k]; break; } } return r; } return v; };
+  if (typeof Plugin === 'undefined') return '';
+  var n = __loc(Plugin.name, lang);
+  var s = ['global', 'repository', 'selection'].indexOf(Plugin.scope) >= 0 ? Plugin.scope : 'note';
+  var o = __normOptions(Plugin.options, lang).length ? 'y' : 'n';
+  return s + '\n' + o + '\n' + (typeof n === 'string' ? n : '');
 })
 """
 
@@ -139,11 +173,12 @@ object PluginHost {
         null
     }
 
-    // Plugin.choices (vide si absent ou invalide), lu sans exécuter action.
-    fun readChoices(source: String, lang: String = "en"): List<PluginChoice> = try {
+    // Plugin.choices, ou Plugin.choicesFor(options) s'il existe, lus sans exécuter action.
+    fun readChoices(source: String, lang: String = "en", options: Map<String, Any?> = emptyMap()): List<PluginChoice> = try {
         newContext().use { context ->
             context.eval("js", source)
-            val result = context.eval("js", CHOICES_SCRIPT).execute(lang)
+            context.eval("js", OPTIONS_LIB)
+            val result = context.eval("js", CHOICES_SCRIPT).execute(lang, RepoSettingsFile.Json.write(options))
             parsePluginChoices(if (result.isString) result.asString() else null)
         }
     } catch (e: Exception) {
@@ -166,6 +201,19 @@ object PluginHost {
         }
     } catch (e: Exception) {
         emptyList()
+    }
+
+    // Ce que la liste des greffons affiche ; greffon illisible : valeurs par défaut.
+    fun readInfo(source: String, lang: String = "en"): PluginInfo = try {
+        newContext().use { context ->
+            context.eval("js", source)
+            context.eval("js", OPTIONS_LIB)
+            val parts = context.eval("js", INFO_SCRIPT).execute(lang).asString().split('\n', limit = 3)
+            if (parts.size < 3) PluginInfo(null, SCOPE_NOTE, false)
+            else PluginInfo(parts[2].trim().ifBlank { null }, parts[0], parts[1] == "y")
+        }
+    } catch (e: Exception) {
+        PluginInfo(null, SCOPE_NOTE, false)
     }
 
     // Plugin.name pour le menu "Greffons" (repli sur le nom de fichier côté appelant).

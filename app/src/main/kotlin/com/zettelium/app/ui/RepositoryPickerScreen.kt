@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +94,9 @@ fun RepositoryPickerScreen(state: ZetteliumAppState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { state.screen = Screen.Search(null) }) {
                     Icon(Icons.Filled.Search, contentDescription = tr("repo.search"))
+                }
+                TipIconButton(tr("editor.plugins"), onClick = { state.showPlugins = true }) {
+                    Icon(Icons.Filled.Build, contentDescription = tr("editor.plugins"))
                 }
                 TipIconButton(tr("help.title"), onClick = { state.openHelp(Screen.RepositoryList) }) {
                     Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = tr("help.title"))

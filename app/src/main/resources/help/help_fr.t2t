@@ -2,6 +2,10 @@
 
 Un **dépôt** est un dossier de votre disque. Chaque **note** est un fichier texte : Zettelium n'a pas de base de données, vos fichiers restent lisibles partout.
 
+= Ouvrir un fichier =
+
+``zettelium-desktop chemin/notes.md`` ouvre un fichier ``.md``, ``.t2t`` ou texte comme un éditeur classique : il n'entre dans aucun dépôt et n'est pas copié. Le balisage suit l'extension. L'encodage et les fins de ligne sont conservés. Une note d'un dépôt connu s'ouvre dans ce dépôt.
+
 = Dépôts et notes =
 
 - Accueil : "Ajouter un dépôt" choisit un dossier. Le retirer de la liste ne supprime aucun fichier.
@@ -84,6 +88,8 @@ Réglages, "Taille de l'interface" : un curseur agrandit ou réduit toute l'appl
 
 - Enregistrer : {{save}}
 - Rechercher : {{search}}
+- Rechercher et remplacer : {{replace}} (aussi dans le menu ⋮)
+- Mode sans distraction : {{distraction_free}} (Échap ou le bouton en haut à droite pour en sortir)
 - Greffons : {{plugins}}
 - Fermer l'onglet : {{close_tab}}
 - Onglet suivant : {{next_tab}}

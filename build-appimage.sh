@@ -41,6 +41,7 @@ Comment=Zettelkasten notes in plain text files
 Exec=AppRun %F
 Icon=zettelium-desktop
 Categories=Office;
+MimeType=text/markdown;text/x-txt2tags;text/plain;
 Terminal=false
 DESKTOP
 

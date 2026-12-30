@@ -2,6 +2,10 @@
 
 Ein **Repository** ist ein Ordner auf deinem Datenträger. Jede **Notiz** ist eine Textdatei: Zettelium hat keine Datenbank, deine Dateien bleiben überall lesbar.
 
+= Datei öffnen =
+
+``zettelium-desktop pfad/notizen.md`` öffnet eine ``.md``-, ``.t2t``- oder Textdatei wie ein gewöhnlicher Editor: sie kommt in kein Repository und wird nicht kopiert. Das Markup folgt der Endung. Kodierung und Zeilenenden bleiben erhalten. Eine Notiz eines bekannten Repositorys wird in diesem geöffnet.
+
 = Repositorys und Notizen =
 
 - Startseite: "Repository hinzufügen" wählt einen Ordner. Das Entfernen aus der Liste löscht keine Datei.
@@ -84,6 +88,8 @@ Einstellungen, "Größe der Oberfläche": Ein Schieberegler vergrößert oder ve
 
 - Speichern: {{save}}
 - Suchen: {{search}}
+- Suchen und ersetzen: {{replace}} (auch im Menü ⋮)
+- Ablenkungsfreier Modus: {{distraction_free}} (Escape oder der Knopf oben rechts zum Verlassen)
 - Plugins: {{plugins}}
 - Tab schließen: {{close_tab}}
 - Nächster Tab: {{next_tab}}

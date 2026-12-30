@@ -18,17 +18,27 @@ import com.zettelium.app.plugin.PluginOutcome
 import com.zettelium.app.plugin.PluginHost
 import java.io.File
 
-private val HASOPT = Regex("\\boptions\\s*:")
-
-/** Nom affiché de chaque fichier de greffon (repli : nom du fichier). */
+/** Nom affiché (repli : nom du fichier), champ d'application et options de chaque greffon. */
 fun readPluginEntries(files: List<File>): List<PluginEntry> = files.map { pluginFile ->
     val source = runCatching { FileRepositoryAccess.readNote(pluginFile) }.getOrNull()
+    val info = source?.let { PluginHost.readInfo(it, Strings.currentLocale.language) }
     PluginEntry(
         pluginFile,
-        source?.let { PluginHost.readName(it, Strings.currentLocale.language) } ?: pluginFile.name,
-        hasOptions = source != null && HASOPT.containsMatchIn(source),
+        info?.name ?: pluginFile.name,
+        hasOptions = info?.hasOptions == true,
         needsNewerApp = source != null && PluginApi.needsNewerApp(source),
+        scope = info?.scope ?: com.zettelium.app.plugin.SCOPE_NOTE,
     )
+}
+
+/** Greffons de [repo] puis du dépôt partagé ([repo] prioritaire en cas de nom identique). */
+fun collectPluginFiles(state: ZetteliumAppState, repo: com.zettelium.app.data.Repository): List<File> {
+    val local = FileRepositoryAccess.listPluginFiles(File(repo.rootPath))
+    val globalId = state.config.globalPluginsRepositoryId?.takeIf { it != repo.id } ?: return local
+    val shared = state.repositoryById(globalId) ?: return local
+    val localNames = local.map { it.name }.toSet()
+    return (local + FileRepositoryAccess.listPluginFiles(File(shared.rootPath)).filter { it.name !in localNames })
+        .sortedBy { it.name.lowercase() }
 }
 
 /** "Mettez à jour Zettelium", avec le nom du greffon. */
@@ -54,6 +64,8 @@ fun PluginsDialog(
     onDismiss: () -> Unit,
     manageOnly: Boolean = false,
     subtitle: String? = null,
+    context: String = com.zettelium.app.plugin.SCOPE_NOTE,
+    hasSelection: Boolean = false,
 ) {
     val config = state.config
     val home = pluginSettingsRoot(state, repo)
@@ -102,6 +114,8 @@ fun PluginsDialog(
         onDismiss = onDismiss,
         manageOnly = manageOnly,
         subtitle = subtitle,
+        context = context,
+        hasSelection = hasSelection,
     )
     listKind?.let { kind ->
         val startup = kind == "startup"

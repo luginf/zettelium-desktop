@@ -103,6 +103,8 @@ data class AppConfigState(
     val uiScale: Float = 1f,
     /** Barre d'outils de mise en forme au-dessus de l'éditeur. */
     val editorToolbar: Boolean = false,
+    /** Multiplicateur des marges en mode sans distraction (1 à 5). */
+    val distractionMarginFactor: Int = 1,
     /** Balisage du menu contextuel et de l'aperçu : `"txt2tags"` ou `"markdown"`. */
     val markupPreference: String = "txt2tags",
     /** Table du balisage `custom`, voir `CustomSyntaxConfig.encode`. */
@@ -220,6 +222,7 @@ object AppConfig {
             uiScale = com.zettelium.app.ui.normalizeUiScale(map["ui_scale"]?.toFloatOrNull() ?: 1f),
             softwareRendering = IniConfigStore.bool(map["software_rendering"]) ?: false,
             editorToolbar = IniConfigStore.bool(map["editor_toolbar"]) ?: false,
+            distractionMarginFactor = map["distraction_margin_factor"]?.toIntOrNull()?.coerceIn(1, 5) ?: 1,
             markupPreference = map[KEY_MARKUP]?.ifBlank { null } ?: "txt2tags",
             customSyntax = map[KEY_CUSTOM_SYNTAX]?.ifBlank { null } ?: com.zettelium.app.parser.CustomSyntaxConfig().encode(),
             lastRepositoryId = map[KEY_LAST_REPO]?.ifBlank { null },
@@ -310,6 +313,7 @@ object AppConfig {
             "ui_scale" to state.uiScale.toString(),
             "software_rendering" to IniConfigStore.yesNo(state.softwareRendering),
             "editor_toolbar" to IniConfigStore.yesNo(state.editorToolbar),
+            "distraction_margin_factor" to state.distractionMarginFactor.toString(),
             KEY_MARKUP to state.markupPreference,
             KEY_CUSTOM_SYNTAX to state.customSyntax,
             KEY_LAST_REPO to state.lastRepositoryId.orEmpty(),

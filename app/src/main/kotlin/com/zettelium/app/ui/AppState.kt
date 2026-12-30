@@ -74,13 +74,56 @@ data class EditorTab(val repositoryId: String, val path: String) {
  * doit jamais lire ni écraser la config d'un utilisateur réel : lui passer un dossier
  * temporaire isolé suffit, aucune autre modification n'était nécessaire.
  */
-class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
+/** Dépôt fictif, jamais enregistré, d'un fichier ouvert en argument hors de tout dépôt. */
+const val EXTERNAL_REPOSITORY_ID = "external"
+
+/** Écran d'un fichier passé en argument : note d'un dépôt connu s'il en est une, sinon éditeur seul. */
+fun fileArgumentScreen(config: AppConfigState, file: File): Screen.Editor {
+    val path = file.canonicalFile
+    if (path.isFile && path.extension.lowercase() in config.noteExtensions.map { it.lowercase().removePrefix(".") }) {
+        config.repositories.sortedByDescending { it.rootPath.length }.forEach { repo ->
+            val root = File(repo.rootPath).canonicalFile
+            if (path.startsWith(root)) {
+                val relative = path.relativeTo(root).invariantSeparatorsPath
+                if (relative.split('/').none { it.startsWith(".") || it == "backups" || it == "plugins" }) {
+                    return Screen.Editor(repo.id, relative)
+                }
+            }
+        }
+    }
+    return Screen.Editor(EXTERNAL_REPOSITORY_ID, file.absoluteFile.name)
+}
+
+class ZetteliumAppState(private val configDir: File = AppConfig.configDir(), openFile: File? = null) {
     val indexer = Indexer()
 
     var config: AppConfigState by mutableStateOf(AppConfig.load(configDir))
         private set
 
-    var screen: Screen by mutableStateOf(Screen.RepositoryList)
+    private val screenState = mutableStateOf<Screen>(Screen.RepositoryList)
+    var screen: Screen
+        get() = screenState.value
+        set(value) {
+            screenState.value = value
+            applyCustomSyntax()
+        }
+
+    /** Dossier du fichier externe ouvert, aperçu propre à ce fichier (non persisté). */
+    var externalRoot: File? = null
+        private set
+    var externalPreview by mutableStateOf(false)
+    var distractionFree by mutableStateOf(false)
+    /** Posé par un enregistrement qui échoue : la fermeture de la fenêtre est alors abandonnée. */
+    var saveFailed = false
+
+    /** Balisage d'un écran : un fichier externe suit son extension. */
+    fun markupFor(repositoryId: String, path: String): String =
+        if (repositoryId != EXTERNAL_REPOSITORY_ID) config.markupPreference
+        else when (path.substringAfterLast('.', "").lowercase()) {
+            "md", "markdown" -> "markdown"
+            "t2t" -> "txt2tags"
+            else -> config.markupPreference
+        }
     /** Panneau de table des matières épinglé, masqué avec F11 (non persisté). */
     var tocHidden by mutableStateOf(false)
 
@@ -142,7 +185,17 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
     /** Non nul pendant la saisie d'un raccourci dans les réglages (`null` reçu = annulation). */
     var shortcutCapture: ((KeyChord?) -> Unit)? by mutableStateOf(null)
 
+    /** Liste des greffons demandée hors de l'éditeur (ou sur un fichier externe), voir [GlobalPlugins]. */
+    var showPlugins by mutableStateOf(false)
+
+    /** Vrai tant que [GlobalPlugins] affiche quelque chose (l'éditeur Swing doit alors s'effacer). */
+    var pluginOverlay by mutableStateOf(false)
+
     fun runShortcut(chord: KeyChord): Boolean {
+        if (distractionFree && chord == KeyChord(androidx.compose.ui.input.key.Key.Escape.keyCode)) {
+            distractionFree = false
+            return true
+        }
         val action = Shortcuts.actionFor(config.shortcuts, chord) ?: return false
         val leave = requestLeaveHook
         when (action) {
@@ -155,7 +208,7 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
             ShortcutAction.PREVIOUS_TAB -> leave?.invoke { cycleTab(-1) } ?: return false
             ShortcutAction.QUICK_OPEN -> {
                 val repoId = when (val s = screen) {
-                    is Screen.Editor -> s.repositoryId
+                    is Screen.Editor -> s.repositoryId.takeIf { it != EXTERNAL_REPOSITORY_ID }
                     is Screen.Browser -> s.repositoryId
                     is Screen.Search -> return false
                     else -> null
@@ -170,6 +223,11 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
                 is Screen.RepositoryList -> screen = Screen.Search(null)
                 is Screen.Search -> focusSearchField?.invoke()
                 else -> return false
+            }
+            ShortcutAction.PLUGINS -> {
+                val s = screen as? Screen.Editor
+                if (s != null && s.repositoryId != EXTERNAL_REPOSITORY_ID) return editorShortcuts?.invoke(action) ?: false
+                showPlugins = true
             }
             else -> return editorShortcuts?.invoke(action) ?: false
         }
@@ -195,7 +253,8 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         applyCustomSyntax()
         pruneTabs()
         reloadAllFavorites()
-        screen = initialScreen(
+        if (openFile != null) externalRoot = openFile.absoluteFile.parentFile
+        screen = openFile?.let { fileArgumentScreen(config, it) } ?: initialScreen(
             config,
             isFile = { repo, path -> File(File(repo.rootPath), path).isFile },
             isDirectory = { File(it.rootPath).isDirectory },
@@ -283,13 +342,16 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         AppConfig.save(config, configDir)
     }
 
-    fun repositoryById(id: String): Repository? = config.repositories.firstOrNull { it.id == id }
+    fun repositoryById(id: String): Repository? =
+        if (id == EXTERNAL_REPOSITORY_ID) externalRoot?.let { Repository(id = id, rootPath = it.path, displayName = it.name, order = 0) }
+        else config.repositories.firstOrNull { it.id == id }
 
     /** (Ré)indexe [repo] avec les réglages courants — incrémental (cache par
      *  `lastModified`, voir `Indexer`), donc peu coûteux à appeler à chaque ouverture
      *  d'écran qui en a besoin (navigateur, recherche) plutôt que de le faire une seule
      *  fois et risquer un index périmé après une modification externe. */
     fun ensureIndexed(repo: Repository) {
+        if (repo.id == EXTERNAL_REPOSITORY_ID) return
         // Un seul parcours à la fois par dépôt : le second attend, puis ne relit rien.
         synchronized(scanLocks.getOrPut(repo.id) { Any() }) {
             indexer.indexRepository(repo, config.noteExtensions, config.allExtensions, config.idPattern)
@@ -340,9 +402,13 @@ class ZetteliumAppState(private val configDir: File = AppConfig.configDir()) {
         persist()
     }
 
-    private fun applyCustomSyntax() = com.zettelium.app.parser.CustomSyntax.set(
-        if (config.markupPreference == "custom") com.zettelium.app.parser.CustomSyntaxConfig.decode(config.customSyntax) else null,
-    )
+    private fun applyCustomSyntax() {
+        val note = screen as? Screen.Editor
+        val markup = note?.let { markupFor(it.repositoryId, it.relativePath) } ?: config.markupPreference
+        com.zettelium.app.parser.CustomSyntax.set(
+            if (markup == "custom") com.zettelium.app.parser.CustomSyntaxConfig.decode(config.customSyntax) else null,
+        )
+    }
 
     fun addRepository(root: File) {
         val repo = Repository(

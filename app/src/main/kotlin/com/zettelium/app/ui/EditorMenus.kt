@@ -24,6 +24,8 @@ internal class EditorMenuActions(
     val open: (EditorDialog) -> Unit,
     val openTagPicker: () -> Unit,
     val toggleSearch: () -> Unit,
+    val openReplace: () -> Unit,
+    val toggleDistractionFree: () -> Unit,
     val insertAtCursor: (String) -> Unit,
     val undo: () -> Unit,
     val redo: () -> Unit,
@@ -48,6 +50,7 @@ internal fun EditorOverflowMenu(
     a: EditorMenuActions,
 ) {
     val config = state.config
+    val external = screen.repositoryId == EXTERNAL_REPOSITORY_ID
     DropdownMenu(expanded = expanded, onDismissRequest = a.dismiss) {
         if (page == "zettelkasten") {
             DropdownMenuItem(
@@ -207,11 +210,25 @@ internal fun EditorOverflowMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text(tr("editor.graph")) },
-                leadingIcon = { Icon(Icons.Filled.Hub, contentDescription = null) },
-                onClick = { a.dismiss(); a.open(EditorDialog.GRAPH) },
+                text = { Text(tr("editor.replace")) },
+                trailingIcon = { ShortcutHint(state, ShortcutAction.REPLACE) },
+                leadingIcon = { Icon(Icons.Filled.FindReplace, contentDescription = null) },
+                onClick = { a.dismiss(); a.openReplace() },
             )
-            if (!previewMode) {
+            DropdownMenuItem(
+                text = { Text(tr("editor.distractionFree")) },
+                trailingIcon = { ShortcutHint(state, ShortcutAction.DISTRACTION_FREE) },
+                leadingIcon = { Icon(Icons.Filled.Fullscreen, contentDescription = null) },
+                onClick = { a.dismiss(); a.toggleDistractionFree() },
+            )
+            if (!external) {
+                DropdownMenuItem(
+                    text = { Text(tr("editor.graph")) },
+                    leadingIcon = { Icon(Icons.Filled.Hub, contentDescription = null) },
+                    onClick = { a.dismiss(); a.open(EditorDialog.GRAPH) },
+                )
+            }
+            if (!previewMode && !external) {
                 SubMenuEntry(tr("settings.zettelkastenSection"), Icons.Filled.Numbers) { a.setPage("zettelkasten") }
                 DropdownMenuItem(
                     text = { Text(tr("editor.insertImage")) },
@@ -223,16 +240,25 @@ internal fun EditorOverflowMenu(
                 )
             }
             HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(tr("editor.plugins")) },
-                trailingIcon = { ShortcutHint(state, ShortcutAction.PLUGINS) },
-                leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
-                onClick = {
-                    a.dismiss()
-                    a.open(EditorDialog.PLUGIN_RUN)
-                },
-            )
-            SubMenuEntry(tr("editor.maintenance"), Icons.Filled.Handyman) { a.setPage("maintenance") }
+            if (external) {
+                DropdownMenuItem(
+                    text = { Text(tr("editor.plugins")) },
+                    leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
+                    onClick = { a.dismiss(); state.showPlugins = true },
+                )
+            }
+            if (!external) {
+                DropdownMenuItem(
+                    text = { Text(tr("editor.plugins")) },
+                    trailingIcon = { ShortcutHint(state, ShortcutAction.PLUGINS) },
+                    leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
+                    onClick = {
+                        a.dismiss()
+                        a.open(EditorDialog.PLUGIN_RUN)
+                    },
+                )
+                SubMenuEntry(tr("editor.maintenance"), Icons.Filled.Handyman) { a.setPage("maintenance") }
+            }
             // Réglages depuis n'importe quelle note ; "retour" y ramène ici (la note
             // est rouverte depuis le disque, d'où la confirmation si modifiée).
             DropdownMenuItem(

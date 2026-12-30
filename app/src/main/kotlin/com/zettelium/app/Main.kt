@@ -27,6 +27,8 @@ import androidx.compose.ui.window.rememberWindowState
 import com.zettelium.app.i18n.tr
 import com.zettelium.app.ui.DialogKeys
 import com.zettelium.app.ui.KeyChord
+import com.zettelium.app.ui.ShortcutAction
+import com.zettelium.app.ui.Shortcuts
 import com.zettelium.app.ui.isNearMissOfEditKey
 import com.zettelium.app.ui.UiScale
 import com.zettelium.app.ui.ZetteliumApp
@@ -51,7 +53,7 @@ private fun KeyEvent.toChord() = KeyChord(key.keyCode, isCtrlPressed, isAltPress
  * `EditorScreen.requestLeave`, pour une expérience cohérente). Gap noté Phase 2, comblé
  * ici — round Phase 3-6.
  */
-fun main() {
+fun main(args: Array<String>) {
     val cfg = runCatching { AppConfig.load() }.getOrNull()
     // Rendu logiciel : doit être choisi avant le premier chargement de Skiko.
     if (cfg?.softwareRendering == true && System.getenv("SKIKO_RENDER_API") == null) {
@@ -62,7 +64,10 @@ fun main() {
         System.setProperty("awt.useSystemAAFontSettings", "on")
         System.setProperty("swing.aatext", "true")
     }
-    runApp()
+    // Premier argument : fichier à ouvrir, relatif au dossier courant.
+    val file = args.firstOrNull { it.isNotBlank() && !it.startsWith("-") }
+        ?.let { java.io.File(it).absoluteFile.normalize() }?.takeUnless { it.isDirectory }
+    runApp(file)
 }
 
 private fun initialWindowSize(scale: Float): DpSize {
@@ -73,8 +78,8 @@ private fun initialWindowSize(scale: Float): DpSize {
     )
 }
 
-private fun runApp() = application {
-    val appState = remember { ZetteliumAppState() }
+private fun runApp(openFile: java.io.File?) = application {
+    val appState = remember { ZetteliumAppState(openFile = openFile) }
     var windowTitle by remember { mutableStateOf("Zettelium") }
     var showExitConfirm by remember { mutableStateOf(false) }
     // Vrai après un raccourci, jusqu'à la prochaine touche enfoncée.
@@ -99,6 +104,13 @@ private fun runApp() = application {
                 val chord = event.toChord()
                 if (event.type == KeyEventType.KeyDown && chord.isNearMissOfEditKey()) {
                     if (appState.runShortcut(chord)) typed[0] = true
+                    return@Window true
+                }
+                // Ctrl+H (remplacer) : le champ de texte la consomme aussi.
+                if (event.type == KeyEventType.KeyDown && chord.ctrl &&
+                    Shortcuts.actionFor(appState.config.shortcuts, chord) == ShortcutAction.REPLACE && appState.runShortcut(chord)
+                ) {
+                    typed[0] = true
                     return@Window true
                 }
                 // Alt+flèche : le champ de texte la consommerait avant l'onKeyEvent ci-dessous.
@@ -145,7 +157,11 @@ private fun runApp() = application {
                     )
                     showExitConfirm = false
                     when (choice) {
-                        0 -> { appState.saveCurrentEditor?.invoke(); exitApplication() }
+                        0 -> {
+                            appState.saveFailed = false
+                            appState.saveCurrentEditor?.invoke()
+                            if (!appState.saveFailed) exitApplication()
+                        }
                         1 -> exitApplication()
                     }
                 }
@@ -156,9 +172,10 @@ private fun runApp() = application {
                     text = { Text(tr("editor.unsavedMessage")) },
                     confirmButton = {
                         TextButton(onClick = {
+                            appState.saveFailed = false
                             appState.saveCurrentEditor?.invoke()
                             showExitConfirm = false
-                            exitApplication()
+                            if (!appState.saveFailed) exitApplication()
                         }) { Text(tr("editor.saveAndLeave")) }
                     },
                     dismissButton = {

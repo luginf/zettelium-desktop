@@ -93,6 +93,11 @@ fun HelpScreen(state: ZetteliumAppState) {
     }
 }
 
+/** Version et date de publication (voir `build.gradle.kts`). */
+private val release: java.util.Properties by lazy {
+    java.util.Properties().apply { ShortcutAction::class.java.classLoader.getResourceAsStream("version.properties")?.use { load(it) } }
+}
+
 /** Logo et nom en haut de l'aide. */
 @Composable
 private fun HelpLogo() {
@@ -103,5 +108,9 @@ private fun HelpLogo() {
             modifier = Modifier.size(128.dp),
         )
         Text("Zettelium", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            tr("help.version", release.getProperty("version", "?"), release.getProperty("date", "?")),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }

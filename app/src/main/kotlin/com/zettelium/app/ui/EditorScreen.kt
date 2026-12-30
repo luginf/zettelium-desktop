@@ -58,6 +58,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.ui.draw.alpha
+import com.zettelium.app.data.storage.PlainTextFile
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.GpsFixed
@@ -178,12 +181,24 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val root = File(repo.rootPath)
     val file = File(root, screen.relativePath)
     val config = state.config
+    // Fichier hors dépôt : ni index, ni onglet, ni rien d'écrit à côté de lui.
+    val external = repo.id == EXTERNAL_REPOSITORY_ID
+    var fileFormat by remember(screen.relativePath) { mutableStateOf(PlainTextFile.Format()) }
+    fun readDisk(): String {
+        if (!external) return FileRepositoryAccess.readNote(file)
+        val (text, format) = PlainTextFile.read(file)
+        fileFormat = format
+        return text
+    }
+    val markup = state.markupFor(repo.id, screen.relativePath)
 
     // Garde-fou : ni image ni autre binaire dans l'éditeur (ancien onglet compris).
     if (remember(screen.relativePath) { ImageFiles.isUnreadable(file) }) {
         Column(Modifier.padding(24.dp)) {
             Text(tr("editor.notText", file.name))
-            TextButton(onClick = { state.screen = Screen.Browser(repo.id, screen.relativePath.substringBeforeLast('/', "")) }) { Text("OK") }
+            TextButton(onClick = {
+                state.screen = if (external) Screen.RepositoryList else Screen.Browser(repo.id, screen.relativePath.substringBeforeLast('/', ""))
+            }) { Text("OK") }
         }
         return
     }
@@ -195,7 +210,12 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // round 44 comblé : retour utilisateur "le mode prévisualisation devrait rester fixe même
     // lorsqu'on change de page ou de note, il faut la décocher explicitement". Avant ce round,
     // c'était un `remember(screen.relativePath)` local, réinitialisé à chaque note.
-    val previewMode = state.config.previewModeEnabled
+    val previewMode = if (external) state.externalPreview else state.config.previewModeEnabled
+    fun setPreview(enabled: Boolean) {
+        if (external) state.externalPreview = enabled else state.updateConfig { it.copy(previewModeEnabled = enabled) }
+    }
+    var showReplace by remember(screen.relativePath) { mutableStateOf(false) }
+    var replaceQuery by remember(screen.relativePath) { mutableStateOf("") }
     var showSearch by remember(screen.relativePath) { mutableStateOf(false) }
     var searchQuery by remember(screen.relativePath) { mutableStateOf("") }
     var searchFocusRequest by remember { mutableStateOf(0) }
@@ -283,13 +303,13 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
 
     /** `false` si un mot de passe est requis (voir [decodeDisk]). */
     fun loadFromDisk(): Boolean {
-        val text = decodeDisk(if (file.exists()) FileRepositoryAccess.readNote(file) else "") ?: return false
+        val text = decodeDisk(if (file.exists()) readDisk() else "") ?: return false
         showDecoded(text)
         return true
     }
 
     LaunchedEffect(screen.relativePath) {
-        val text = if (file.exists()) FileRepositoryAccess.readNote(file) else ""
+        val text = if (file.exists()) readDisk() else ""
         val shown = decodeDisk(text)
         baselineMtime = if (file.exists()) file.lastModified() else 0L
         ignoredExternalMtime = null
@@ -326,7 +346,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         n
     }
     LaunchedEffect(screen.relativePath, loaded, cursorLine) {
-        if (!loaded) return@LaunchedEffect
+        if (!loaded || external) return@LaunchedEffect
         delay(400)
         state.ensureTab(repo.id, screen.relativePath)
         state.setLastOpened(repo.id, screen.relativePath, cursorLine)
@@ -456,11 +476,17 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     fun performSave() {
         val password = cryptoPassword
         val diskText = if (isEncrypted && password != null) NoteCrypto.encryptNoteText(textFieldValue.text, password) else textFieldValue.text
-        FileRepositoryAccess.writeNote(file, diskText)
+        try {
+            if (external) PlainTextFile.write(file, diskText, fileFormat) else FileRepositoryAccess.writeNote(file, diskText)
+        } catch (e: java.io.IOException) {
+            state.saveFailed = true
+            editorMessage = tr("editor.saveFailed", e.message ?: file.path)
+            return
+        }
         dirty = false
         baselineMtime = if (file.exists()) file.lastModified() else 0L
         ignoredExternalMtime = null
-        state.indexer.indexNote(repo, file, config.idPattern)
+        if (!external) state.indexer.indexNote(repo, file, config.idPattern)
     }
 
     fun reloadFromDisk() {
@@ -519,8 +545,9 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             pendingSaveCompletion = onSaved
             return
         }
+        state.saveFailed = false
         performSave()
-        onSaved()
+        if (!state.saveFailed) onSaved()
     }
 
     fun renameCurrent(newName: String) {
@@ -624,6 +651,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
 
     /** Résout un ID après indexation (à la demande) du dépôt. */
     fun withNoteById(zkId: String, action: (Note) -> Unit) {
+        if (external) return
         indexScope.launch {
             state.ensureIndexedAsync(repo)
             state.indexer.findByZkId(repo.id, zkId)?.let(action)
@@ -678,26 +706,26 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         .firstOrNull { (range, _) -> min <= range.last + 1 && max >= range.first }?.second
 
     fun editorContextMenuItems(): List<ContextMenuItem> {
-        val markdown = state.config.markupPreference == "markdown"
+        val markdown = markup == "markdown"
         val text = textFieldValue.text
         val sel = textFieldValue.selection
         val items = mutableListOf<ContextMenuItem>()
-        imagePathAt(sel.min, sel.max)?.let { shown ->
+        imagePathAt(sel.min, sel.max)?.takeIf { !external }?.let { shown ->
             items += ContextMenuItem(tr("editor.renameImage")) {
                 val path = Attachments.resolve(noteFolder, shown)
                 if (path != null && File(root, path).isFile) imageRename = ImageRenameRequest(listOf(path))
                 else editorMessage = tr("image.missing")
             }
         }
-        items += ContextMenuItem(tr("editor.insertImage")) { showImagePicker = true }
-        ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.let { link ->
+        if (!external) items += ContextMenuItem(tr("editor.insertImage")) { showImagePicker = true }
+        ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.takeIf { !external }?.let { link ->
             items += ContextMenuItem(tr("editor.formatFollowLink")) {
                 withNoteById(link.zkId) { note ->
                     requestLeave { state.replaceCurrentTab(repo.id, note.path) }
                 }
             }
         }
-        ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.takeIf { state.config.tabsEnabled }?.let { link ->
+        ZettelkastenLinks.linkAt(text, sel.min, sel.max)?.takeIf { state.config.tabsEnabled && !external }?.let { link ->
             items += ContextMenuItem(tr("editor.formatFollowLinkTab")) {
                 withNoteById(link.zkId) { note ->
                     requestLeave { state.openNoteInTab(repo.id, note.path) }
@@ -751,18 +779,8 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
 
     // Fusionne plugins/ du dépôt courant avec ceux du dépôt "source partagée" désigné dans
     // les réglages — dépôt courant prioritaire en cas de nom identique.
-    fun collectPluginFiles(): List<File> {
-        val local = FileRepositoryAccess.listPluginFiles(root)
-        val globalId = config.globalPluginsRepositoryId
-        if (globalId == null || globalId == repo.id) return local
-        val globalRepo = state.repositoryById(globalId) ?: return local
-        val remote = FileRepositoryAccess.listPluginFiles(File(globalRepo.rootPath))
-        val localNames = local.map { it.name }.toSet()
-        return (local + remote.filter { it.name !in localNames }).sortedBy { it.name.lowercase() }
-    }
-
     fun loadPlugins() {
-        pluginEntries = readPluginEntries(collectPluginFiles())
+        pluginEntries = readPluginEntries(collectPluginFiles(state, repo))
     }
 
     // Exécute le greffon sur le contenu actuel de la note : un texte de remplacement est
@@ -838,8 +856,10 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         showPluginRun = false
         val source = runCatching { FileRepositoryAccess.readNote(plugin.file) }.getOrNull() ?: return
         if (com.zettelium.app.plugin.PluginApi.needsNewerApp(source)) return runPlugin(plugin, "")
-        val choices = PluginHost.readChoices(source, Strings.currentLocale.language)
-        if (choices.isEmpty()) runPlugin(plugin, "") else pluginChoicePending = plugin to choices
+        val saved = state.repositoryById(screen.repositoryId)
+            ?.let { com.zettelium.app.plugin.PluginSettings.read(pluginSettingsRoot(state, it)).options[plugin.file.name] }.orEmpty()
+        val choices = PluginHost.readChoices(source, Strings.currentLocale.language, saved)
+        if (choices.size <= 1) runPlugin(plugin, choices.firstOrNull()?.id.orEmpty()) else pluginChoicePending = plugin to choices
     }
 
     // Correspondances recalculées à chaque frappe/changement de requête — pas de cache
@@ -855,8 +875,28 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         textFieldValue = textFieldValue.copy(selection = TextRange(start, start + searchQuery.length))
     }
 
-    val markdown = state.config.markupPreference == "markdown"
-    val customKey = if (state.config.markupPreference == "custom") state.config.customSyntax else ""
+    fun replaceOne() {
+        val sel = textFieldValue.selection
+        val step = EditorSearch.replaceNext(textFieldValue.text, sel.min, sel.max, searchQuery, replaceQuery)
+        if (step.replaced) applyNewText(step.text, sel.min + replaceQuery.length)
+        if (step.start >= 0) textFieldValue = textFieldValue.copy(selection = TextRange(step.start, step.start + searchQuery.length))
+    }
+
+    fun replaceEvery() {
+        val (newText, count) = EditorSearch.replaceAll(textFieldValue.text, searchQuery, replaceQuery)
+        if (count > 0) applyNewText(newText, textFieldValue.selection.start.coerceAtMost(newText.length))
+        editorMessage = tr("editor.replaced", count)
+    }
+
+    fun openReplace() {
+        if (previewMode) setPreview(false)
+        showSearch = true
+        showReplace = true
+        searchFocusRequest++
+    }
+
+    val markdown = markup == "markdown"
+    val customKey = if (markup == "custom") state.config.customSyntax else ""
     // Analyse complète (~400 ms pour 90 000 mots) : seulement pour l'aperçu, jamais à la frappe.
     val blocks = remember(if (previewMode) textFieldValue.text else null, markdown, customKey, previewMode) {
         if (!previewMode) emptyList() else runCatching { Txt2TagsParser.parse(textFieldValue.text, keepBlankLines = true, markdown = markdown) }.getOrDefault(emptyList())
@@ -887,7 +927,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     val linkIds = remember(if (previewMode) textFieldValue.text else "") { ZettelkastenLinks.findLinks(textFieldValue.text.takeIf { previewMode } ?: "").map { it.zkId }.toSet() }
     var linkTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(linkIds, previewMode, config.previewLinkTitles, markdown, customKey) {
-        if (!previewMode || !config.previewLinkTitles || linkIds.isEmpty()) {
+        if (external || !previewMode || !config.previewLinkTitles || linkIds.isEmpty()) {
             linkTitles = emptyMap()
             return@LaunchedEffect
         }
@@ -944,18 +984,25 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
 
     val shortcutHandler by rememberUpdatedState { action: ShortcutAction ->
         var handled = loaded
-        if (loaded) when (action) {
+        val repoOnly = external && action in setOf(
+            ShortcutAction.PLUGINS, ShortcutAction.INSERT_LINK, ShortcutAction.BACKLINKS, ShortcutAction.FAVORITE,
+            ShortcutAction.RENAME, ShortcutAction.CREATE_BACKUP, ShortcutAction.RESTORE_BACKUP,
+        )
+        if (repoOnly) handled = false
+        else if (loaded) when (action) {
             ShortcutAction.PLUGINS -> { loadPlugins(); showPluginRun = true }
             ShortcutAction.SEARCH -> {
-                if (previewMode) state.updateConfig { it.copy(previewModeEnabled = false) }
+                if (previewMode) setPreview(false)
                 showSearch = true
                 searchFocusRequest++
             }
+            ShortcutAction.REPLACE -> openReplace()
+            ShortcutAction.DISTRACTION_FREE -> state.distractionFree = !state.distractionFree
             ShortcutAction.INSERT_ID ->
                 if (previewMode) handled = false else insertAtCursor(ZettelkastenLinks.generateId(format = config.idGenerationFormat))
             ShortcutAction.INSERT_LINK -> if (previewMode) handled = false else showLinkPicker = true
             ShortcutAction.GO_TO_ID -> if (previewMode) handled = false else goToOwnId()
-            ShortcutAction.PREVIEW -> state.updateConfig { it.copy(previewModeEnabled = !it.previewModeEnabled) }
+            ShortcutAction.PREVIEW -> setPreview(!previewMode)
             ShortcutAction.TOC -> toggleToc()
             ShortcutAction.BACKLINKS -> showBacklinks = true
             ShortcutAction.FAVORITE -> state.toggleFavorite(repo.id, screen.relativePath)
@@ -1018,12 +1065,19 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
     // ("titres de niveau supérieur plus petits que les titres inférieurs").
     val headingSizeMultiplier = remember(textFieldValue.text, markdown, customKey, highlightOn, largeEditor) { if (highlightOn && !largeEditor) maxHeadingSizeProportion(textFieldValue.text, markdown) else 1f }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val zen = state.distractionFree
+    val marginFactor = if (zen) config.distractionMarginFactor else 1
+    val marginH = config.editorMarginHorizontal * marginFactor
+    val marginV = config.editorMarginVertical * marginFactor
+
+    Box(Modifier.fillMaxSize()) {
+    val largeZenTop = if (largeEditor && !previewMode) 40.dp else 0.dp
+    Column(modifier = Modifier.fillMaxSize().padding(if (zen) 0.dp else 16.dp).padding(top = if (zen) largeZenTop else 0.dp)) {
+        if (!zen) Row(verticalAlignment = Alignment.CenterVertically) {
             TipIconButton(tr("editor.back"), onClick = {
                 requestLeave {
                     val folder = FileRepositoryAccess.folderPathOf(screen.relativePath)
-                    state.screen = Screen.Browser(repo.id, folder)
+                    state.screen = if (external) Screen.RepositoryList else Screen.Browser(repo.id, folder)
                 }
             }) { Icon(Icons.Filled.ArrowBack, contentDescription = tr("editor.back")) }
             Spacer(Modifier.width(8.dp))
@@ -1044,7 +1098,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 TipIconButton(tr("editor.toc"), enabled = config.tocPinned || tocEntries.isNotEmpty(), onClick = { toggleToc() }) {
                     Icon(Icons.AutoMirrored.Filled.Toc, contentDescription = tr("editor.toc"))
                 }
-                TipIconButton(tr("editor.backlinks"), onClick = { showBacklinks = true }) {
+                if (!external) TipIconButton(tr("editor.backlinks"), onClick = { showBacklinks = true }) {
                     val count = backlinks?.size ?: 0
                     if (count > 0) {
                         BadgedBox(badge = { Badge { Text(count.toString()) } }) {
@@ -1054,9 +1108,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                         Icon(Icons.Filled.AccountTree, contentDescription = tr("editor.backlinks"))
                     }
                 }
-                TipIconButton(tr("editor.preview"), onClick = {
-                    state.updateConfig { it.copy(previewModeEnabled = !it.previewModeEnabled) }
-                }) {
+                TipIconButton(tr("editor.preview"), onClick = { setPreview(!previewMode) }) {
                     Icon(
                         if (previewMode) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         contentDescription = tr("editor.preview"),
@@ -1111,12 +1163,15 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                             },
                             toggleSearch = {
                                 if (previewMode) {
-                                    state.updateConfig { it.copy(previewModeEnabled = false) }
+                                    setPreview(false)
                                     showSearch = true
                                 } else {
                                     showSearch = !showSearch
+                                    if (!showSearch) showReplace = false
                                 }
                             },
+                            openReplace = { openReplace() },
+                            toggleDistractionFree = { state.distractionFree = !state.distractionFree },
                             insertAtCursor = { insertAtCursor(it) },
                             undo = { undo() },
                             redo = { redo() },
@@ -1178,42 +1233,21 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         }
 
         if (showSearch && !previewMode) {
-            val searchFocus = remember { FocusRequester() }
-            // (Ré)ouverture : texte précédent sélectionné, la frappe le remplace.
-            var searchField by remember { mutableStateOf(TextFieldValue(searchQuery)) }
-            LaunchedEffect(searchFocusRequest) {
-                searchField = searchField.copy(selection = TextRange(0, searchField.text.length))
-                searchFocus.requestFocus()
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                OutlinedTextField(
-                    value = searchField,
-                    onValueChange = { searchField = it; searchQuery = it.text },
-                    label = { Text(tr("editor.searchPlaceholder")) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f).focusRequester(searchFocus).onPreviewKeyEvent {
-                        // Échap : ferme la recherche et revient au texte.
-                        (it.key == Key.Escape && it.type == KeyEventType.KeyDown).also { escape -> if (escape) showSearch = false }
-                    },
-                )
-                Text(
-                    if (matches.isEmpty()) tr("editor.searchNoResults") else tr(
-                        "editor.searchCount",
-                        (matches.indexOf(textFieldValue.selection.min).let { if (it >= 0) it else 0 }) + 1,
-                        matches.size,
-                    ),
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-                TipIconButton(tr("editor.searchPrev"), onClick = { jumpToMatch(-1) }, enabled = matches.isNotEmpty()) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("editor.searchPrev"))
-                }
-                TipIconButton(tr("editor.searchNext"), onClick = { jumpToMatch(1) }, enabled = matches.isNotEmpty()) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("editor.searchNext"))
-                }
-                TipIconButton(tr("editor.searchClose"), onClick = { showSearch = false }) {
-                    Icon(Icons.Filled.Close, contentDescription = tr("editor.searchClose"))
-                }
-            }
+            SearchReplaceBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                replacement = replaceQuery,
+                onReplacementChange = { replaceQuery = it },
+                showReplace = showReplace,
+                focusRequest = searchFocusRequest,
+                matchCount = matches.size,
+                matchIndex = matches.indexOf(textFieldValue.selection.min).coerceAtLeast(0),
+                onPrev = { jumpToMatch(-1) },
+                onNext = { jumpToMatch(1) },
+                onReplace = { replaceOne() },
+                onReplaceAll = { replaceEvery() },
+                onClose = { showSearch = false; showReplace = false },
+            )
         }
         Spacer(Modifier.height(8.dp))
         if (state.indexingCount > 0 || (showBacklinks && backlinks == null)) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 4.dp))
@@ -1255,7 +1289,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                 headingSpacingDp = config.previewHeadingSpacing,
                             ),
                             listState = previewListState,
-                            onOpenTag = { tag -> requestLeave { state.screen = Screen.Search(repo.id, SearchMode.TAG, tag) } },
+                            onOpenTag = { tag -> if (!external) requestLeave { state.screen = Screen.Search(repo.id, SearchMode.TAG, tag) } },
                             onLongPressZkLink = if (state.config.tabsEnabled) { zkId -> pendingLinkChoice = zkId } else null,
                             linkTitles = linkTitles,
                         )
@@ -1271,7 +1305,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                 commentColor = commentColor, markupColor = markupColor, selectionColor = selectionColor,
                                 fontName = config.editorFont, fontSize = config.editorFontSize * config.uiScale,
                                 lineSpacing = config.editorLineSpacing,
-                                marginH = (config.editorMarginHorizontal * config.uiScale).toInt(), marginV = (config.editorMarginVertical * config.uiScale).toInt(),
+                                marginH = (marginH * config.uiScale).toInt(), marginV = (marginV * config.uiScale).toInt(),
                                 highlight = highlightOn, markdown = markdown,
                             ),
                             modifier = Modifier.fillMaxSize(),
@@ -1287,7 +1321,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                                 showPluginRun || tagPickerTags != null || pluginChoicePending != null || imageRename != null ||
                                 bigImage != null || showImageManager || pluginDisplay != null || pluginNewNote != null ||
                                 pendingLeaveAction != null || pendingLinkChoice != null || conflictSource != null ||
-                                externalReloadedNotice || showImagePicker || state.notice != null,
+                                externalReloadedNotice || showImagePicker || state.notice != null || state.pluginOverlay,
                         )
                     }
                 } else {
@@ -1320,7 +1354,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                         PrimarySelection.current.write(textFieldValue.text.substring(sel.min, sel.max))
                     }
                     var viewportPx by remember { mutableStateOf(0) }
-                    val padTopPx = with(LocalDensity.current) { config.editorMarginVertical.dp.roundToPx() }
+                    val padTopPx = with(LocalDensity.current) { marginV.dp.roundToPx() }
                     // Garde le curseur visible (le BasicTextField ne fait pas défiler le conteneur parent) :
                     // sans cela, taper en bas de la note laissait le texte sous la zone visible.
                     LaunchedEffect(textFieldValue.selection, textFieldValue.text, editorLayout, viewportPx) {
@@ -1363,7 +1397,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(editorScroll)
-                            .padding(horizontal = config.editorMarginHorizontal.dp, vertical = config.editorMarginVertical.dp)
+                            .padding(horizontal = marginH.dp, vertical = marginV.dp)
                             // Le BasicTextField demande lui-même à rendre visible son curseur, avec un rectangle
                             // périmé juste après un clic : le parent défilait alors vers le haut. On répond
                             // "déjà visible" ; le défilement est géré par l'effet ci-dessus.
@@ -1435,7 +1469,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                       }
                     }
                 }
-                if (config.tocPinned && !state.tocHidden) {
+                if (config.tocPinned && !state.tocHidden && !zen) {
                     PinnedTocPanel(
                         entries = tocEntries,
                         current = {
@@ -1451,8 +1485,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
                 }
             }
 
-        if (config.editorToolbar && !previewMode) {
-            val markdown = config.markupPreference == "markdown"
+        if (config.editorToolbar && !previewMode && !zen) {
             val actions: List<Triple<String, String, () -> Unit>> = listOf(
                 Triple("H1", "editor.formatHeading1") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 1, markdown) } },
                 Triple("H2", "editor.formatHeading2") { applyFormatting { t, s, e -> EditorFormatting.toggleHeading(t, s, e, 2, markdown) } },
@@ -1486,6 +1519,16 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             }
         }
         }
+    }
+    // Sorties du mode sans distraction : ce bouton, Échap ou le raccourci.
+    if (zen) {
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            PluginTimerChip(state, onInsert = { if (!previewMode) insertAtCursor(it) })
+            TipIconButton(tr("editor.distractionFreeExit"), onClick = { state.distractionFree = false }) {
+                Icon(Icons.Filled.FullscreenExit, contentDescription = tr("editor.distractionFreeExit"), modifier = Modifier.alpha(0.4f))
+            }
+        }
+    }
     }
 
     var linkPickerReady by remember { mutableStateOf(false) }
@@ -1613,6 +1656,7 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
             reload = { loadPlugins() },
             onSelect = { selectPlugin(it) },
             onDismiss = { showPluginRun = false },
+            hasSelection = !textFieldValue.selection.collapsed,
         )
     }
 
@@ -1691,8 +1735,9 @@ fun EditorScreen(state: ZetteliumAppState, screen: Screen.Editor) {
         val diskMtimeNow = if (file.exists()) file.lastModified() else 0L
         ExternalConflictDialog(
             onOverwrite = {
+                state.saveFailed = false
                 performSave()
-                val completion = pendingSaveCompletion
+                val completion = pendingSaveCompletion.takeIf { !state.saveFailed }
                 pendingSaveCompletion = null
                 conflictSource = null
                 completion?.invoke()

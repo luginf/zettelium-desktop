@@ -1408,3 +1408,14 @@ Port de `zettelium-android/.../graph/NoteGraph.kt` (copie identique, package `co
 - `linux/fetch-jre.sh` : téléchargement du JRE partagé avec `build-appimage.sh`.
 - `StartupWMClass=com-zettelium-app-MainKt` (vérifié par `xprop`) : la fenêtre est rattachée à l'entrée de menu.
 - Vérifié : installation par `apt` sur Ubuntu 24.04, lancement sous Xvfb, désinstallation. Pas vu dans un vrai menu de bureau.
+
+## Fichier en argument, remplacer, sans distraction, version (2026-12-30)
+
+- `zettelium-desktop fichier.md|.t2t|texte` : note d'un dépôt connu (extension reconnue) ouverte dans ce dépôt, sinon `Screen.Editor(EXTERNAL_REPOSITORY_ID, nom)`. Dépôt fictif jamais enregistré : pas d'index, d'onglet, de dernière note, de favoris, de greffons, d'images, de sauvegardes. Toute nouvelle fonction de `EditorScreen` qui touche le dépôt doit tester `external`. Lecture/écriture par `PlainTextFile` (encodage, BOM, CRLF, permissions, liens symboliques). Balisage selon l'extension (`markupFor`).
+- Rechercher et remplacer (`SearchReplaceBar`, Ctrl+H) ; Ctrl+H est pris avant le champ de texte dans `Main.kt`, qui le consommerait sinon.
+- Mode sans distraction : Ctrl+Maj+D, menu ⋮, sortie par Échap ou le bouton ; réglage `distraction_margin_factor`.
+- Version et date dans l'aide : `appVersion` / `appReleaseDate` de `app/build.gradle.kts`, à mettre à jour à chaque publication.
+
+## Greffons hors note (2026-12-30)
+
+Liste ouverte depuis tous les écrans, champ `Plugin.scope` : voir `../zettelium-plugins/CLAUDE.md`. Hors éditeur : `ui/GlobalPlugins.kt` ; vérifié sous Xvfb.

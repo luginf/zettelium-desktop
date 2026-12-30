@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 
 /**
  * Racine de l'UI — dispatche vers l'écran courant de [ZetteliumAppState]. Pas de
@@ -41,7 +44,8 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
                 val repo = state.repositoryById(screen.repositoryId)
                 "Zettelium - ${repo?.displayName ?: "?"}${if (screen.relativeDir.isNotEmpty()) "/${screen.relativeDir}" else ""}"
             }
-            is Screen.Editor -> "Zettelium - ${screen.relativePath}"
+            is Screen.Editor -> "Zettelium - ${screen.relativePath}" +
+                if (screen.repositoryId == EXTERNAL_REPOSITORY_ID) " (${state.externalRoot})" else ""
             is Screen.Search -> "Zettelium - ${tr("search.title")}"
             is Screen.Settings -> "Zettelium - ${tr("settings.title")}"
             is Screen.EditorThemes -> "Zettelium - ${tr("scheme.listTitle")}"
@@ -53,9 +57,10 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
     LaunchedEffect(state.screen) {
         when (val screen = state.screen) {
             is Screen.Browser -> state.rememberRepository(screen.repositoryId)
-            is Screen.Editor -> state.rememberRepository(screen.repositoryId)
+            is Screen.Editor -> if (screen.repositoryId != EXTERNAL_REPOSITORY_ID) state.rememberRepository(screen.repositoryId)
             else -> {}
         }
+        if (state.screen !is Screen.Editor) state.distractionFree = false
     }
 
     PluginTimerTicker(state)
@@ -67,6 +72,7 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
             confirmButton = { TextButton(onClick = { state.notice = null }) { Text(tr("common.close")) } },
         )
     }
+    GlobalPlugins(state)
 
     when (val screen = state.screen) {
         is Screen.RepositoryList -> KeyboardTarget(state) { RepositoryPickerScreen(state) }
@@ -79,13 +85,23 @@ fun ZetteliumApp(state: ZetteliumAppState, onTitleChange: (String) -> Unit) {
         is Screen.Editor -> KeyboardTarget(state) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { EditorScreen(state, screen) }
-                EditorTabBar(state, EditorTab(screen.repositoryId, screen.relativePath), showNew = true)
+                if (screen.repositoryId != EXTERNAL_REPOSITORY_ID && !state.distractionFree) {
+                    EditorTabBar(state, EditorTab(screen.repositoryId, screen.relativePath), showNew = true)
+                }
             }
         }
         is Screen.Search -> SearchScreen(state, screen)
         is Screen.Settings -> SettingsScreen(state)
         is Screen.EditorThemes -> EditorThemesScreen(state)
         is Screen.Help -> HelpScreen(state)
+    }
+
+    // Hors de l'éditeur (qui a sa propre barre), le minuteur flotte en bas à droite.
+    if (state.screen !is Screen.Editor && state.pluginTimer != null) {
+        val aboveTabs = if (state.screen is Screen.Browser && state.openTabs.isNotEmpty()) 44.dp else 0.dp
+        Box(Modifier.fillMaxSize().padding(12.dp).padding(bottom = aboveTabs), contentAlignment = Alignment.BottomEnd) {
+            PluginTimerChip(state, onInsert = {})
+        }
     }
 }
 

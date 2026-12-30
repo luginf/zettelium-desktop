@@ -42,6 +42,8 @@ Tests: `./gradlew :app:test`
 
 The configuration is stored in `~/.config/zettelium/`.
 
+Open a single file without adding it to a repository: `./zettelium-desktop.sh notes.md` (or `Zettelium-x86_64.AppImage notes.md`).
+
 ## Troubleshooting
 
 If the app crashes with a `SIGSEGV` in the graphics driver (seen with the proprietary NVIDIA driver, in `libnvidia-glcore`, during OpenGL rendering), launch it with software rendering:

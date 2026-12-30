@@ -593,6 +593,15 @@ private fun EditorSettings(state: ZetteliumAppState) {
                 Checkbox(checked = config.editorToolbar, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(editorToolbar = checked) } })
                 Text(tr("settings.editorToolbar"))
             }
+            FloatStepperRow(
+                label = tr("settings.distractionMargin"),
+                value = config.distractionMarginFactor.toFloat(),
+                min = 1f,
+                max = 5f,
+                step = 1f,
+                decimals = 0,
+                onValueChange = { v -> state.updateConfig { c -> c.copy(distractionMarginFactor = v.toInt()) } },
+            )
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = config.autoSave, onCheckedChange = { checked -> state.updateConfig { c -> c.copy(autoSave = checked) } })
                 Text(tr("settings.autoSave"))

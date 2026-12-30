@@ -117,6 +117,44 @@ class PluginHostTest {
     }
 
     @Test
+    fun `choicesFor filters and orders choices from options`() {
+        val source = examplePlugin()
+        val ids = { o: Map<String, Any?> -> PluginHost.readChoices(source, "fr", o).map { it.id } }
+        assertEquals(listOf("qr", "code128", "ean13"), ids(emptyMap()))
+        assertEquals(listOf("ean13", "code128"), ids(mapOf("default" to "ean13", "show_qr" to false)))
+    }
+
+    @Test
+    fun `scope is read with the name, defaulting to note`() {
+        val read = { body: String -> PluginHost.readInfo("var Plugin = { name: 'N', $body action: function (t) { return t; } };").scope }
+        assertEquals("note", read(""))
+        assertEquals("note", read("scope: 'planet',"))
+        assertEquals("global", read("scope: 'global',"))
+        assertEquals("repository", read("scope: 'repository',"))
+        assertEquals("selection", read("scope: 'selection',"))
+        assertEquals("note", PluginHost.readInfo("not javascript (").scope)
+    }
+
+    @Test
+    fun `scope matrix`() {
+        val allowed = { scope: String -> listOf("note", "repository", "global").map { pluginScopeAllows(scope, it) } }
+        assertEquals(listOf(true, false, false), allowed("note"))
+        assertEquals(listOf(true, true, false), allowed("repository"))
+        assertEquals(listOf(true, true, true), allowed("global"))
+        assertEquals(listOf(false, false, false), allowed("selection"))
+        assertEquals(true, pluginScopeAllows("selection", "note", hasSelection = true))
+        assertEquals(false, pluginScopeAllows("selection", "repository", hasSelection = true))
+    }
+
+    @Test
+    fun `options button only for plugins that declare options`() {
+        val dir = File("../../zettelium-plugins/plugins")
+        assumeTrue(dir.isDirectory)
+        val names = listOf("abc-music.js", "barcodes.js", "todays-date.js")
+        assertEquals(listOf(false, true, true), com.zettelium.app.ui.readPluginEntries(names.map { File(dir, it) }).map { it.hasOptions })
+    }
+
+    @Test
     fun `code-barres example offers QR, Code 128 and EAN-13 choices`() {
         assertEquals(
             listOf(PluginChoice("qr", "QR code"), PluginChoice("code128", "Code 128"), PluginChoice("ean13", "EAN-13")),

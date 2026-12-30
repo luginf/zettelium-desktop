@@ -52,6 +52,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -286,6 +287,11 @@ fun BrowserScreen(state: ZetteliumAppState, screen: Screen.Browser) {
                         onClick = { showOptionsMenu = false; showOptionsColorPicker = true },
                     )
                     HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(tr("editor.plugins")) },
+                        leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
+                        onClick = { showOptionsMenu = false; state.showPlugins = true },
+                    )
                     DropdownMenuItem(
                         text = { Text(tr("editor.settings")) },
                         leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
